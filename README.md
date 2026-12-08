@@ -14,11 +14,6 @@ Keep that terminal running while you play. The Vite development server supports 
 
 To stop the game, close the terminal window or press `Ctrl+C` in it.
 
-### Item command
-
-Enter `~items` in chat to top up each current item type to at least 10,000 across your bag and bank. Legacy Bronze Ore is excluded. The command reports if the bank and bag cannot hold everything.
-
-Equipment and tools stack in the bank, with handcrafted and ordinary items kept separate. They still take individual bag slots when withdrawn.
 
 ### Player houses and outfits
 
