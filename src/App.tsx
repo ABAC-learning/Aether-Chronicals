@@ -881,7 +881,7 @@ export default function App() {
           <div className="controls-hint">
             Click / WASD Move · G Gambits · M World Atlas · Wheel/+/- Zoom · 1–5 Tabs · Space Special · Right-Click Menu · P Pause
           </div>
-          <a className="privacy-policy-link" href="/privacy-policy.html">
+          <a className="privacy-policy-link" href={`${import.meta.env.BASE_URL}privacy-policy.html`}>
             Privacy Policy
           </a>
         </div>
