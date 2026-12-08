@@ -4861,7 +4861,6 @@ export function mountGameEngine(): () => void {
             .join('')}
         </div>`;
     } else if (tab === 'settings') {
-      const curTick = state.settings.tickMs || DEFAULT_TICK_MS;
       const skillsMastered = areAllSkillsMaxed(saveData.skills);
       container.innerHTML = `
         <h3 class="panel-section-title"><span>Save &amp; Settings</span></h3>
@@ -4883,14 +4882,13 @@ export function mountGameEngine(): () => void {
           <button id="btn-replay-tutorial" class="stone-btn" type="button" style="font-size:10px;padding:4px 8px;">Replay Guide</button>
         </div>
         <div class="stone-card">
-          <div style="font-size:11px;margin-bottom:5px;font-weight:600;">World Tick Speed</div>
-          <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:5px;">
-            <button class="stone-btn ${curTick === 600 ? 'active' : ''}" type="button" data-tick-ms="600" style="font-size:10px;padding:4px 5px;">Classic 0.6s</button>
-            <button class="stone-btn ${curTick === 450 ? 'active' : ''}" type="button" data-tick-ms="450" style="font-size:10px;padding:4px 5px;">Standard 0.45s</button>
-            <button class="stone-btn ${curTick === 300 ? 'active' : ''}" type="button" data-tick-ms="300" style="font-size:10px;padding:4px 5px;">Fast 0.3s</button>
+          <div style="font-size:11px;margin-bottom:5px;font-weight:600;">Backup Your Save</div>
+          <div style="font-size:10px;color:#fcd34d;margin-bottom:6px;line-height:1.4;">⚠ Your progress is stored only in this browser. Clearing browser data, using private mode, or switching browsers/devices will erase it. Download a backup file regularly.</div>
+          <div style="display:flex;gap:6px;margin-bottom:6px;">
+            <button id="btn-download-save" class="stone-btn primary" type="button" style="flex:1;">Download Backup</button>
+            <button id="btn-import-file" class="stone-btn" type="button" style="flex:1;">Restore from File</button>
           </div>
-        </div>
-        <div class="stone-card">
+          <input id="import-file-input" type="file" accept=".json,application/json" style="display:none;" />
           <div style="font-size:11px;margin-bottom:5px;font-weight:600;">Export / Import Save JSON</div>
           <div style="display:flex;gap:6px;margin-bottom:6px;">
             <button id="btn-export-save" class="stone-btn" type="button" style="flex:1;">Export Save (Copy)</button>
@@ -7658,16 +7656,6 @@ export function mountGameEngine(): () => void {
       renderActiveTab();
       return;
     }
-    const tickBtn = target.closest('[data-tick-ms]') as HTMLElement | null;
-    if (tickBtn) {
-      state.settings.tickMs = Number(tickBtn.dataset.tickMs) || DEFAULT_TICK_MS;
-      tickAccum = 0;
-      AudioFX.click();
-      if (state.settings.autoSave) saveToStorage(true);
-      logChat(`Tick speed set to ${(state.settings.tickMs / 1000).toFixed(2).replace(/0$/, '')}s.`, 'chat-save', 'general');
-      renderActiveTab();
-      return;
-    }
     if (target.id === 'btn-save-now') {
       saveToStorage(false);
       return;
@@ -7698,6 +7686,26 @@ export function mountGameEngine(): () => void {
       logChat('Starter Zone Guide restarted!', 'chat-spirit', 'general');
       renderTutorialUI();
       if (state.settings.autoSave) saveToStorage(true);
+      return;
+    }
+    if (target.id === 'btn-download-save') {
+      saveData.settings = state.settings;
+      saveData.exploredFog = encodeFogGrid(fogGrid);
+      const blob = new Blob([JSON.stringify(saveData)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      const stamp = new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-');
+      link.href = url;
+      link.download = `aetherglen-backup-${stamp}.json`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      URL.revokeObjectURL(url);
+      logChat('Backup file downloaded. Keep it somewhere safe!', 'chat-save', 'general');
+      return;
+    }
+    if (target.id === 'btn-import-file') {
+      (document.getElementById('import-file-input') as HTMLInputElement | null)?.click();
       return;
     }
     if (target.id === 'btn-export-save') {
@@ -7796,6 +7804,20 @@ export function mountGameEngine(): () => void {
   });
 
   // Companions are locked to their signature combat skill (no class switching)
+
+  listen(tabContentEl, 'change', (ev) => {
+    const input = ev.target as HTMLInputElement;
+    if (input.id !== 'import-file-input' || !input.files?.[0]) return;
+    input.files[0]
+      .text()
+      .then((text) => {
+        const box = document.getElementById('import-json-box') as HTMLTextAreaElement | null;
+        if (!box) return;
+        box.value = text;
+        document.getElementById('btn-import-save')?.click();
+      })
+      .catch(() => logChat('Could not read that file.', 'chat-combat', 'general'));
+  });
 
   let dragSquadIdx: number | null = null;
   let dragInvIdx: number | null = null;

@@ -1068,9 +1068,7 @@ export function migrateSaveData(raw: Partial<SaveData> | null | undefined): Save
   }
 
   const mergedSettings = Object.assign({}, def.settings, raw.settings || {});
-  if ((raw.version || 1) < 7 && mergedSettings.tickMs === 300) {
-    mergedSettings.tickMs = DEFAULT_TICK_MS;
-  }
+  mergedSettings.tickMs = DEFAULT_TICK_MS;
   const migratedBank = (() => {
     const bank = raw.bank;
     if (!Array.isArray(bank) || bank.length < 80) return def.bank;

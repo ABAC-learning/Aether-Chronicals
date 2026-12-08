@@ -2305,7 +2305,7 @@ test('World tick rate defaults to 0.45s (450ms), fishing spots switch visual sta
   const legacyV6 = { ...fresh, version: 6, settings: { ...fresh.settings, tickMs: 300 } };
   assert.equal(migrateSaveData(legacyV6).settings.tickMs, 450, 'Legacy v6 default 300ms saves migrate to 450ms');
   const legacyCustom600 = { ...fresh, version: 6, settings: { ...fresh.settings, tickMs: 600 } };
-  assert.equal(migrateSaveData(legacyCustom600).settings.tickMs, 600, 'Custom Classic 600ms choice is preserved');
+  assert.equal(migrateSaveData(legacyCustom600).settings.tickMs, 450, 'Tick speed is locked to 450ms regardless of saved value');
 
   // 2. Depleted fishing spot sprite visual state
   assert.equal(getFishingSpotVisualState({ type: 'fish', depleted: false, cooldown: 0 }), 'active');
