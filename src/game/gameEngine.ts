@@ -42,6 +42,7 @@ import {
   rollThugGroupSize,
   stripAetherDeathLoot,
   THUG_GROUP_LIFETIME_SEC,
+  THUG_SPAWN_INTERVAL_SEC,
 } from './aether';
 import { equipOutfit, getOutfitVisuals, HOUSES, HOUSE_INTERIOR, HOUSE_PRICE, isHouseInterior, OUTFITS, purchaseHouse } from './housing';
 import {
@@ -336,6 +337,8 @@ export function mountGameEngine(): () => void {
   let enemies: EnemyEntity[] = createInitialEnemies();
   let thugGroups: { id: number; spawnedAtSec: number; level: number; size: number }[] = [];
   let thugGroupSeq = 1;
+  let thugsSeeded = false;
+  let nextThugSpawnSec = 0;
   let cityGuards: CityGuardEntity[] = createCityGuards();
   let townNpcs: TownNpcEntity[] = createTownNpcs();
   let ambientWildlife: WildlifeEntity[] = createAmbientWildlife();
@@ -1663,14 +1666,10 @@ export function mountGameEngine(): () => void {
     thugGroups = thugGroups.filter((g) => g.id !== groupId);
   }
 
-  function spawnThugGroup() {
-    const px = saveData.player.x;
-    const py = saveData.player.y;
-    for (let attempt = 0; attempt < 24; attempt++) {
-      const ang = Math.random() * Math.PI * 2;
-      const dist = 8 + Math.random() * 6;
-      const sx = Math.round(px + Math.cos(ang) * dist);
-      const sy = Math.round(py + Math.sin(ang) * dist);
+  function spawnThugGroup(ageSec = 0): boolean {
+    for (let attempt = 0; attempt < 400; attempt++) {
+      const sx = Math.floor(Math.random() * MAP_W);
+      const sy = Math.floor(Math.random() * MAP_H);
       if (!isInAetherZone(sx, sy) || !isWalkable(sx, sy) || isStationOrBlockedTile(sx, sy)) continue;
       const level = getAetherThugLevel(sx, sy);
       const size = rollThugGroupSize(level);
@@ -1687,14 +1686,17 @@ export function mountGameEngine(): () => void {
         placed++;
       }
       if (!placed) continue;
-      thugGroups.push({ id: groupId, spawnedAtSec: performance.now() / 1000, level, size: placed });
-      logChat(
-        `A band of ${placed} raider${placed > 1 ? 's' : ''} (around Lv.${level}) emerges from the dark nearby! (${thugGroups.length}/${MAX_THUG_GROUPS} groups)`,
-        'chat-combat',
-        'combat',
-      );
-      return;
+      thugGroups.push({ id: groupId, spawnedAtSec: performance.now() / 1000 - ageSec, level, size: placed });
+      if (ageSec === 0) {
+        logChat(
+          `A band of ${placed} raider${placed > 1 ? 's' : ''} (around Lv.${level}) has appeared in the Aether Zone. (${thugGroups.length}/${MAX_THUG_GROUPS} groups)`,
+          'chat-combat',
+          'combat',
+        );
+      }
+      return true;
     }
+    return false;
   }
 
   function tickAetherThugs(nowSec: number) {
@@ -1712,13 +1714,17 @@ export function mountGameEngine(): () => void {
       const e = enemies[i];
       if (e.thugGroup !== undefined && !e.alive && e.koTimer <= 0) enemies.splice(i, 1);
     }
-    if (
-      thugGroups.length < MAX_THUG_GROUPS &&
-      state.mode === 'playing' &&
-      isInAetherZone(saveData.player.x, saveData.player.y) &&
-      Math.random() < 0.05
-    ) {
+    if (state.mode !== 'playing') return;
+    // Start with four staggered groups so one leaves and one arrives every 5 minutes.
+    if (!thugsSeeded) {
+      thugsSeeded = true;
+      for (let i = 1; i < MAX_THUG_GROUPS; i++) spawnThugGroup(i * THUG_SPAWN_INTERVAL_SEC);
       spawnThugGroup();
+      nextThugSpawnSec = nowSec + THUG_SPAWN_INTERVAL_SEC;
+      return;
+    }
+    if (nowSec >= nextThugSpawnSec && thugGroups.length < MAX_THUG_GROUPS && spawnThugGroup()) {
+      nextThugSpawnSec = nowSec + THUG_SPAWN_INTERVAL_SEC;
     }
   }
 
@@ -7756,6 +7762,7 @@ export function mountGameEngine(): () => void {
       populateWorldObjects();
       enemies = createInitialEnemies();
       thugGroups = [];
+      thugsSeeded = false;
       cityGuards = createCityGuards();
       townNpcs = createTownNpcs();
       ambientWildlife = createAmbientWildlife();
@@ -7793,6 +7800,7 @@ export function mountGameEngine(): () => void {
       populateWorldObjects();
       enemies = createInitialEnemies();
       thugGroups = [];
+      thugsSeeded = false;
       cityGuards = createCityGuards();
       townNpcs = createTownNpcs();
       ambientWildlife = createAmbientWildlife();

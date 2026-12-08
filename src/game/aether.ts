@@ -1,9 +1,10 @@
 import { ITEMS_DEF, MONSTERS_DEF } from './data';
 import type { CombatStyle, EquipmentCraftedMap, EquipmentMap, EquipSlot, InventorySlot, MonsterDef } from './types';
 
-export const MAX_THUG_GROUPS = 3;
+export const MAX_THUG_GROUPS = 4;
 export const MAX_THUG_GROUP_SIZE = 6;
 export const THUG_GROUP_LIFETIME_SEC = 20 * 60;
+export const THUG_SPAWN_INTERVAL_SEC = THUG_GROUP_LIFETIME_SEC / MAX_THUG_GROUPS;
 export const DEATH_TOMBSTONE_TTL_TICKS = 2400;
 
 const THUG_LEVELS = [1, 6, 12, 18, 24, 30, 35, 36, 42, 48, 55, 62, 63, 72, 82, 92, 102, 112, 120, 127];

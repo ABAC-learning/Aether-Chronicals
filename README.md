@@ -38,7 +38,7 @@ Haven is in the bottom-left of the 512x512 mainland. Difficulty rises along thre
 The world is 1536x1536. The mainland sits in the top-left; everything east and south of it is the Aether Zone, a dark violet wasteland entered through four gates in the mainland walls.
 
 - Depth bands: Gloamreach (thugs Lv.1-35), Dreadmoor (Lv.36-62) and Voidmaw (Lv.63-127). Thug level and carried gear climb with depth.
-- Raider groups of 1-6 appear near you; at most 3 groups exist at once. A group leaves when wiped out or after 20 minutes, and both are announced in chat.
+- Raider groups of 1-6 spawn anywhere in the zone, whether or not you are nearby. Four groups exist at once, staggered so that every 5 minutes one leaves and a new one appears. A group also leaves when wiped out or after 20 minutes, and both are announced in chat.
 - Every thug drops the gear it carries plus some Crystal Coins.
 - Dying in the zone drops your equipment and bag in a tombstone where you fell, lootable by anyone until it despawns. Your bank and Crystal Coins are safe. A small glowing tombstone banner shows at the top while you are inside.
 - Each mainland biome and each Aether band has a landmark, and each gate has a portal arch.
