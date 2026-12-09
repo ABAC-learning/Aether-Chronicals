@@ -21,6 +21,13 @@ export const DAYCARE_PEN_BOUNDS = {
   maxY: 268 + HAVEN_SHIFT.dy,
 };
 
+export const TRAINING_COURTYARD_BOUNDS = {
+  minX: 246 + HAVEN_SHIFT.dx,
+  maxX: 252 + HAVEN_SHIFT.dx,
+  minY: 262 + HAVEN_SHIFT.dy,
+  maxY: 270 + HAVEN_SHIFT.dy,
+};
+
 export const T_GRASS = 0;
 export const T_ROAD = 1;
 export const T_WATER = 2;
@@ -134,6 +141,22 @@ export function isStationOrBlockedTile(x: number, y: number): boolean {
   if (x < 0 || y < 0 || x >= MAP_W || y >= MAP_H) return true;
   if (!isWalkable(x, y)) return true;
   return blockedObjectTileSet.has(tileIdx(x, y));
+}
+
+export function relocateFromTrainingFence(x: number, y: number): { x: number; y: number } {
+  const bounds = TRAINING_COURTYARD_BOUNDS;
+  if (x < bounds.minX || x > bounds.maxX || y < bounds.minY || y > bounds.maxY || getTile(x, y) !== T_FENCE) {
+    return { x, y };
+  }
+  for (let radius = 1; radius <= 4; radius++) {
+    for (let dy = -radius; dy <= radius; dy++) {
+      for (let dx = -radius; dx <= radius; dx++) {
+        if (Math.max(Math.abs(dx), Math.abs(dy)) !== radius) continue;
+        if (!isStationOrBlockedTile(x + dx, y + dy)) return { x: x + dx, y: y + dy };
+      }
+    }
+  }
+  throw new Error('No safe tile found near the training courtyard fence');
 }
 
 function hash2D(x: number, y: number): number {
@@ -589,6 +612,14 @@ export function generateWorldMap() {
   carveRoadSegment(238, 241, 247, 241, 0);
   carveRoadSegment(265, 241, 277, 241, 0);
   carveRoadSegment(274, 241, 277, 241, 0);
+  for (let x = 246; x <= 252; x++) {
+    if (x !== 249 && x !== 250) setTile(x, 262, T_FENCE);
+    if (x !== 248 && x !== 249) setTile(x, 270, T_FENCE);
+  }
+  for (let y = 263; y < 270; y++) {
+    setTile(246, y, T_FENCE);
+    setTile(252, y, T_FENCE);
+  }
   shiftX = 0;
   shiftY = 0;
 
@@ -1675,7 +1706,7 @@ export function createTownNpcs(): TownNpcEntity[] {
       role: 'Drakari Relic Keeper',
       regionId: 'haven',
       interactive: true,
-      x: 250,
+      x: 255,
       y: 265,
       patrolRadius: 2,
       appearance: { race: 'dragonkin', bodyType: 'male', skin: '#c86058', earStyle: 'vampire', noseStyle: 'aquiline', lipStyle: 'smirk', lipColor: '#7f1d1d', eyeColor: '#facc15', hairStyle: 'long', hairColor: '#130d1d', outfitColor: '#b91c1c', outfitStyle: 'mystic' },

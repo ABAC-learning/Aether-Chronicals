@@ -1931,7 +1931,7 @@ export function drawWorldPropModel(g: CanvasRenderingContext2D, o: WorldObject) 
   if (o.type === 'waypoint') {
     g.beginPath(); g.ellipse(cx, cy + 28, 38, 12, 0, 0, Math.PI * 2); g.fill();
   } else {
-    g.beginPath(); g.ellipse(cx, cy + 24, 26, 8, 0, 0, Math.PI * 2); g.fill();
+    g.beginPath(); g.ellipse(cx, cy + 24, 26, o.type === 'tree' && !o.depleted ? 4 : 8, 0, 0, Math.PI * 2); g.fill();
   }
 
   if (o.type === 'landmark') {
@@ -1941,31 +1941,147 @@ export function drawWorldPropModel(g: CanvasRenderingContext2D, o: WorldObject) 
   }
 
   if (o.type === 'tree') {
-    poly(g, [[cx - 7, cy + 2], [cx + 7, cy + 2], [cx + 9, cy + 26], [cx - 9, cy + 26]], '#6b4222', INK_OUTLINE, 2.0);
     if (o.depleted) {
+      poly(g, [[cx - 7, cy + 17], [cx + 7, cy + 17], [cx + 9, cy + 26], [cx - 9, cy + 26]], '#6b4222', INK_OUTLINE, 2);
       g.fillStyle = '#d6b37c'; g.strokeStyle = INK_OUTLINE; g.lineWidth = 1.8;
-      g.beginPath(); g.ellipse(cx, cy + 3, 9, 4, 0, 0, Math.PI * 2); g.fill(); g.stroke();
+      g.beginPath(); g.ellipse(cx, cy + 17, 7, 3, 0, 0, Math.PI * 2); g.fill(); g.stroke();
+      g.strokeStyle = '#936c43'; g.lineWidth = 1;
+      g.beginPath(); g.ellipse(cx, cy + 17, 3, 1.2, 0, 0, Math.PI * 2); g.stroke();
     } else {
-      g.fillStyle = shadeHex(o.color, -26);
-      g.beginPath(); g.arc(cx + 4, cy - 6, 26, 0, Math.PI * 2); g.fill();
-      g.fillStyle = o.color;
-      g.beginPath(); g.arc(cx - 2, cy - 10, 24, 0, Math.PI * 2); g.fill();
-      g.fillStyle = shadeHex(o.color, 26);
-      g.beginPath(); g.arc(cx - 8, cy - 17, 11, 0, Math.PI * 2); g.fill();
-      g.strokeStyle = INK_OUTLINE; g.lineWidth = 2.0;
-      g.beginPath(); g.arc(cx, cy - 8, 26, 0, Math.PI * 2); g.stroke();
+      const dark = shadeHex(o.color, -45);
+      const mid = shadeHex(o.color, -15);
+      const light = shadeHex(o.color, 28);
+      if (o.resId === 'celestial_logs') {
+        poly(g, [
+          [cx - 5, cy - 10], [cx + 5, cy - 10], [cx + 6, cy + 19],
+          [cx + 13, cy + 27], [cx + 4, cy + 25], [cx, cy + 28],
+          [cx - 5, cy + 25], [cx - 13, cy + 27], [cx - 6, cy + 19],
+        ], '#694126', INK_OUTLINE, 2);
+        g.strokeStyle = '#b0804d'; g.lineWidth = 1.5;
+        g.beginPath(); g.moveTo(cx - 2, cy + 3); g.lineTo(cx - 3, cy + 20);
+        g.moveTo(cx + 3, cy + 9); g.lineTo(cx + 2, cy + 22); g.stroke();
+        poly(g, [
+          [cx, cy - 45], [cx - 12, cy - 26], [cx - 7, cy - 27],
+          [cx - 21, cy - 10], [cx - 14, cy - 12], [cx - 29, cy + 5],
+          [cx - 16, cy + 3], [cx - 24, cy + 12], [cx, cy + 8],
+          [cx + 24, cy + 12], [cx + 16, cy + 3], [cx + 29, cy + 5],
+          [cx + 14, cy - 12], [cx + 21, cy - 10], [cx + 7, cy - 27],
+          [cx + 12, cy - 26],
+        ], dark, INK_OUTLINE, 2);
+        poly(g, [[cx, cy - 41], [cx - 10, cy - 25], [cx - 4, cy - 27], [cx - 18, cy - 11],
+          [cx - 10, cy - 13], [cx - 24, cy + 3], [cx, cy - 3], [cx + 20, cy + 3],
+          [cx + 10, cy - 13], [cx + 15, cy - 11], [cx + 4, cy - 27], [cx + 9, cy - 25]], o.color, INK_OUTLINE, 0);
+        g.strokeStyle = light; g.lineWidth = 1.6;
+        g.beginPath(); g.moveTo(cx - 2, cy - 35); g.lineTo(cx - 8, cy - 25);
+        g.moveTo(cx - 5, cy - 21); g.lineTo(cx - 15, cy - 12);
+        g.moveTo(cx - 8, cy - 7); g.lineTo(cx - 20, cy + 1); g.stroke();
+      } else {
+        g.beginPath();
+        g.moveTo(cx - 13, cy + 27);
+        g.quadraticCurveTo(cx - 7, cy + 24, cx - 6, cy + 19);
+        g.bezierCurveTo(cx - 5, cy + 12, cx - 7, cy + 5, cx - 10, cy);
+        g.quadraticCurveTo(cx - 13, cy - 5, cx - 19, cy - 12);
+        g.lineTo(cx - 15, cy - 16);
+        g.quadraticCurveTo(cx - 10, cy - 8, cx - 2, cy + 1);
+        g.quadraticCurveTo(cx - 2, cy - 13, cx - 5, cy - 24);
+        g.lineTo(cx + 2, cy - 25);
+        g.quadraticCurveTo(cx + 5, cy - 12, cx + 3, cy - 2);
+        g.quadraticCurveTo(cx + 10, cy - 12, cx + 16, cy - 20);
+        g.lineTo(cx + 20, cy - 17);
+        g.quadraticCurveTo(cx + 14, cy - 6, cx + 8, cy - 2);
+        g.bezierCurveTo(cx + 4, cy + 4, cx + 5, cy + 14, cx + 6, cy + 19);
+        g.quadraticCurveTo(cx + 7, cy + 24, cx + 13, cy + 27);
+        g.quadraticCurveTo(cx + 6, cy + 27, cx + 3, cy + 25);
+        g.lineTo(cx, cy + 28);
+        g.lineTo(cx - 4, cy + 25);
+        g.quadraticCurveTo(cx - 8, cy + 27, cx - 13, cy + 27);
+        g.closePath();
+        const bark = g.createLinearGradient(cx - 10, 0, cx + 10, 0);
+        bark.addColorStop(0, '#4e301d');
+        bark.addColorStop(0.42, '#96613a');
+        bark.addColorStop(1, '#53321f');
+        g.fillStyle = bark; g.fill(); g.strokeStyle = INK_OUTLINE; g.lineWidth = 1.6; g.stroke();
+        g.strokeStyle = '#c28e58'; g.lineWidth = 1;
+        g.beginPath();
+        g.moveTo(cx - 2, cy + 21); g.bezierCurveTo(cx - 3, cy + 13, cx - 2, cy + 7, cx - 5, cy + 1);
+        g.moveTo(cx - 7, cy - 4); g.quadraticCurveTo(cx - 10, cy - 8, cx - 14, cy - 11);
+        g.moveTo(cx + 3, cy + 16); g.quadraticCurveTo(cx + 2, cy + 9, cx + 3, cy + 5);
+        g.stroke();
+
+        g.save();
+        g.translate(0, cy - 40);
+        g.scale(1, 0.7);
+        g.translate(0, -(cy - 40));
+        g.beginPath();
+        g.moveTo(cx - 22, cy + 2);
+        g.bezierCurveTo(cx - 34, cy + 1, cx - 35, cy - 12, cx - 27, cy - 18);
+        g.bezierCurveTo(cx - 29, cy - 29, cx - 19, cy - 34, cx - 12, cy - 32);
+        g.bezierCurveTo(cx - 7, cy - 43, cx + 7, cy - 43, cx + 13, cy - 34);
+        g.bezierCurveTo(cx + 23, cy - 36, cx + 30, cy - 28, cx + 28, cy - 19);
+        g.bezierCurveTo(cx + 37, cy - 13, cx + 33, cy - 1, cx + 23, cy + 2);
+        g.bezierCurveTo(cx + 16, cy + 8, cx + 8, cy + 6, cx + 3, cy + 2);
+        g.bezierCurveTo(cx - 4, cy + 8, cx - 15, cy + 8, cx - 22, cy + 2);
+        g.closePath(); g.fillStyle = dark; g.fill(); g.strokeStyle = INK_OUTLINE; g.lineWidth = 2; g.stroke();
+
+        const foliage: [number, number, number, number, string][] = [
+          [-21, -16, 11, 9, mid], [19, -17, 11, 9, mid],
+          [-13, -28, 12, 9, o.color], [5, -31, 13, 9, o.color],
+          [18, -23, 9, 8, o.color], [-5, -16, 14, 10, o.color],
+          [11, -11, 11, 8, mid], [-18, -7, 9, 7, mid],
+          [-15, -29, 6, 3, light], [2, -34, 7, 3, light], [-6, -19, 7, 3, light],
+        ];
+        for (const [x, y, rx, ry, color] of foliage) {
+          g.fillStyle = color;
+          g.beginPath(); g.ellipse(cx + x, cy + y, rx, ry, -0.25, 0, Math.PI * 2); g.fill();
+        }
+        g.restore();
+      }
     }
   } else if (o.type === 'rock') {
     poly(
       g,
-      [[cx - 24, cy + 19], [cx - 27, cy - 2], [cx - 9, cy - 21], [cx + 18, cy - 16], [cx + 26, cy + 6], [cx + 14, cy + 22]],
-      o.depleted ? '#44403c' : '#635e59',
+      [[cx - 28, cy + 15], [cx - 26, cy - 2], [cx - 17, cy - 15], [cx - 6, cy - 23],
+        [cx + 8, cy - 21], [cx + 21, cy - 12], [cx + 29, cy + 5], [cx + 24, cy + 19],
+        [cx + 10, cy + 24], [cx - 12, cy + 24]],
+      o.depleted ? '#484641' : '#696761',
       INK_OUTLINE,
       2.1,
     );
+    poly(g, [[cx - 26, cy - 2], [cx - 17, cy - 15], [cx - 6, cy - 23], [cx + 8, cy - 21],
+      [cx + 3, cy - 10], [cx - 11, cy - 4], [cx - 20, cy + 8]],
+      o.depleted ? '#5d5a54' : '#8b8880', INK_OUTLINE, 0);
+    poly(g, [[cx + 8, cy - 21], [cx + 21, cy - 12], [cx + 29, cy + 5], [cx + 24, cy + 19],
+      [cx + 10, cy + 24], [cx + 15, cy + 8], [cx + 3, cy - 10]],
+      o.depleted ? '#383834' : '#504f4b', INK_OUTLINE, 0);
+    poly(g, [[cx - 28, cy + 15], [cx - 20, cy + 8], [cx - 11, cy - 4], [cx - 4, cy + 8],
+      [cx - 12, cy + 24]], o.depleted ? '#41403c' : '#585750', INK_OUTLINE, 0);
+    g.strokeStyle = o.depleted ? '#302f2c' : '#45443f'; g.lineWidth = 1.4;
+    g.beginPath();
+    g.moveTo(cx - 11, cy - 4); g.lineTo(cx - 4, cy + 8); g.lineTo(cx - 7, cy + 17);
+    g.moveTo(cx + 3, cy - 10); g.lineTo(cx + 15, cy + 8); g.lineTo(cx + 10, cy + 20);
+    g.stroke();
     if (!o.depleted) {
-      poly(g, [[cx - 13, cy - 9], [cx - 3, cy - 16], [cx + 2, cy - 2], [cx - 10, cy + 2]], o.color, INK_OUTLINE, 1.5);
-      poly(g, [[cx + 5, cy - 2], [cx + 16, cy - 6], [cx + 14, cy + 9], [cx + 3, cy + 8]], o.color, INK_OUTLINE, 1.5);
+      const mineralDark = shadeHex(o.color, -30);
+      const mineralLight = shadeHex(o.color, 50);
+      poly(g, [[cx - 21, cy + 8], [cx - 16, cy + 1], [cx - 11, cy - 1], [cx - 8, cy - 9],
+        [cx - 3, cy - 11], [cx, cy - 17], [cx + 5, cy - 18], [cx + 2, cy - 10],
+        [cx - 3, cy - 7], [cx - 5, cy], [cx - 11, cy + 3], [cx - 15, cy + 10]],
+        mineralDark, INK_OUTLINE, 0.8);
+      poly(g, [[cx - 20, cy + 7], [cx - 15, cy + 3], [cx - 10, cy + 1], [cx - 7, cy - 7],
+        [cx - 2, cy - 9], [cx + 1, cy - 16], [cx + 3, cy - 16], [cx, cy - 9],
+        [cx - 4, cy - 5], [cx - 6, cy + 1], [cx - 12, cy + 5], [cx - 16, cy + 9]],
+        o.color, INK_OUTLINE, 0);
+      poly(g, [[cx + 7, cy - 4], [cx + 13, cy - 7], [cx + 17, cy - 4], [cx + 16, cy + 1],
+        [cx + 21, cy + 4], [cx + 19, cy + 10], [cx + 13, cy + 12], [cx + 10, cy + 6],
+        [cx + 5, cy + 4]], mineralDark, INK_OUTLINE, 0.8);
+      poly(g, [[cx + 8, cy - 3], [cx + 13, cy - 5], [cx + 15, cy - 3], [cx + 14, cy + 2],
+        [cx + 19, cy + 5], [cx + 17, cy + 8], [cx + 14, cy + 9], [cx + 12, cy + 4],
+        [cx + 7, cy + 3]], o.color, INK_OUTLINE, 0);
+      g.strokeStyle = mineralLight; g.lineWidth = 1.4;
+      g.beginPath(); g.moveTo(cx - 14, cy + 2); g.lineTo(cx - 10, cy);
+      g.moveTo(cx - 6, cy - 7); g.lineTo(cx - 2, cy - 10);
+      g.moveTo(cx + 9, cy - 2); g.lineTo(cx + 12, cy - 4);
+      g.moveTo(cx + 15, cy + 5); g.lineTo(cx + 17, cy + 6); g.stroke();
     }
   } else if (o.type === 'shrine') {
     poly(g, [[cx - 20, cy + 10], [cx + 20, cy + 10], [cx + 22, cy + 24], [cx - 22, cy + 24]], '#94a3b8', INK_OUTLINE, 2.0);

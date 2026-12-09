@@ -195,6 +195,7 @@ export class WebGLWorldRenderer {
   private wildlifeUvs = new Map<WildlifeSpecies, AlignedUVRect[]>();
   private npcUvs = new Map<string, AlignedUVRect>();
   private fenceUv!: AlignedUVRect;
+  private verticalFenceUv!: AlignedUVRect;
   private solidWhiteUv!: AlignedUVRect;
   private shadowDiscUv!: AlignedUVRect;
   private ringUv!: AlignedUVRect;
@@ -455,6 +456,12 @@ export class WebGLWorldRenderer {
       g.fillRect(0, 14, w, 5); g.strokeRect(-1, 14, w + 2, 5);
       g.fillRect(6, 5, 6, h - 8); g.strokeRect(6, 5, 6, h - 8);
       g.fillRect(24, 5, 6, h - 8); g.strokeRect(24, 5, 6, h - 8);
+    }, TILE_SIZE, TILE_SIZE);
+    this.verticalFenceUv = this.allocWorldCell((g, w, h) => {
+      g.fillStyle = '#784b22'; g.strokeStyle = INK_OUTLINE; g.lineWidth = 1.2;
+      g.fillRect(14, 0, 5, h); g.strokeRect(14, -1, 5, h + 2);
+      g.fillRect(8, 6, 14, 6); g.strokeRect(8, 6, 14, 6);
+      g.fillRect(8, 24, 14, 6); g.strokeRect(8, 24, 14, 6);
     }, TILE_SIZE, TILE_SIZE);
 
     // Seamless ground textures, open-top building interiors, woodland, and plaza paving
@@ -729,7 +736,7 @@ export class WebGLWorldRenderer {
   private getPropUV(o: WorldObject): AlignedUVRect {
     const key =
       o.type === 'tree'
-        ? o.depleted ? 'tree_stump' : 'tree:' + o.color
+        ? o.depleted ? 'tree_stump' : 'tree:' + o.color + ':' + o.resId
         : o.type === 'rock'
           ? o.depleted ? 'rock_dep' : 'rock:' + o.color
           : o.type === 'shrine'
@@ -967,7 +974,8 @@ export class WebGLWorldRenderer {
         }
 
         if (t === 10) {
-          this.pushInstance(cx, cy, TILE_SIZE, TILE_SIZE, this.fenceUv);
+          const horizontal = getTile(tx - 1, ty) === 10 || getTile(tx + 1, ty) === 10;
+          this.pushInstance(cx, cy, TILE_SIZE, TILE_SIZE, horizontal ? this.fenceUv : this.verticalFenceUv);
         }
       }
     }
@@ -1208,7 +1216,8 @@ export class WebGLWorldRenderer {
 
     // === PASS 1B: Crisp 2D Props, Stations, Critters & Covered Non-Enterable Building Roofs ===
     for (const o of frame.worldObjects) {
-      if (o.x < minTx - 2 || o.x > maxTx + 2 || o.y < minTy - 2 || o.y > maxTy + 2) continue;
+      const bottomMargin = o.type === 'tree' && !o.depleted ? 4 : 2;
+      if (o.x < minTx - 2 || o.x > maxTx + 2 || o.y < minTy - 2 || o.y > maxTy + bottomMargin) continue;
       if (o.type === 'fish') continue;
       const cx = o.x * TILE_SIZE + TILE_SIZE / 2;
       const cy = o.y * TILE_SIZE + TILE_SIZE / 2;
@@ -1227,6 +1236,12 @@ export class WebGLWorldRenderer {
       if (o.type === 'landmark') {
         const big = o.resId === 'tombstone' ? 64 : 150;
         this.pushInstance(cx, cy - (o.resId === 'tombstone' ? 10 : 36), big, big, this.getPropUV(o));
+        continue;
+      }
+      if (o.type === 'tree' && !o.depleted) {
+        const treeWidth = 58;
+        const rootOffset = 34 * treeWidth / MODEL_CELL_INNER;
+        this.pushInstance(cx, cy - 6 - rootOffset, treeWidth, treeWidth * 2, this.getPropUV(o));
         continue;
       }
       const propSz =

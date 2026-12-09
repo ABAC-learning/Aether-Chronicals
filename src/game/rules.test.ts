@@ -136,11 +136,14 @@ import {
   MAINLAND_SIZE,
   MAP_H,
   MAP_W,
+  relocateFromTrainingFence,
+  TRAINING_COURTYARD_BOUNDS,
   WORLD_BUILDINGS,
   WORLD_CENTER_X,
   WORLD_CENTER_Y,
   WORLD_OBJECTS,
   T_PLAZA,
+  T_FENCE,
   T_ROAD,
   T_SAND,
   T_WATER,
@@ -998,7 +1001,8 @@ test('512x512 world layout has zero building collisions, Gambit Guildhall in Hav
   let fenceTileCount = 0;
   for (let y = 0; y < MAP_H; y += 2) {
     for (let x = 0; x < MAP_W; x += 2) {
-      if (getTile(x, y) === 10) fenceTileCount++;
+      const b = TRAINING_COURTYARD_BOUNDS;
+      if (getTile(x, y) === T_FENCE && (x < b.minX || x > b.maxX || y < b.minY || y > b.maxY)) fenceTileCount++;
     }
   }
   assert.equal(fenceTileCount, 0, 'Woodland terrain must use T_FOREST (17), never fence tile 10');
@@ -1897,6 +1901,42 @@ test('Haven Capital includes Marketplace pavilion, Starter Bronze Veins, Minnow 
     'Broker Aurelius must route cleanly to the Marketplace',
   );
   assert.equal(isValidNpcStationRoute('exchange', Object.keys(RECIPES_DEF)), true);
+});
+
+test('Training courtyard has two accessible gates and keeps Ignis and old saves clear of its fence', () => {
+  const b = TRAINING_COURTYARD_BOUNDS;
+  const gateX = (b.minX + b.maxX) / 2;
+  for (let y = b.minY; y <= b.maxY; y++) {
+    for (let x = b.minX; x <= b.maxX; x++) {
+      if (x !== b.minX && x !== b.maxX && y !== b.minY && y !== b.maxY) continue;
+      const isGate = (y === b.minY && (x === gateX || x === gateX + 1)) ||
+        (y === b.maxY && (x === gateX - 1 || x === gateX));
+      assert.equal(getTile(x, y) === T_FENCE, !isGate, `Unexpected perimeter tile at ${x},${y}`);
+      if (!isGate) {
+        const safe = relocateFromTrainingFence(x, y);
+        assert.ok(!isStationOrBlockedTile(safe.x, safe.y), `Save on fence at ${x},${y} must be moved to a safe tile`);
+      }
+    }
+  }
+  const walkable = (x: number, y: number) => !isStationOrBlockedTile(x, y);
+  const interior = { x: gateX, y: b.minY + 4 };
+  assert.deepEqual(relocateFromTrainingFence(interior.x, interior.y), interior);
+  for (const outsideY of [b.minY - 1, b.maxY + 1]) {
+    assert.ok(findPathAStar(gateX, outsideY, interior.x, interior.y, MAP_W, MAP_H, walkable), 'Both gates must connect to the courtyard');
+  }
+  for (const id of ['haven_dummy', 'haven_starter_oak', 'haven_starter_copper', 'haven_starter_bronze_2', 'haven_starter_fish']) {
+    const obj = WORLD_OBJECTS.find((entry) => entry.id === id);
+    assert.ok(obj);
+    const reachable = [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => {
+      const x = obj.x + dx;
+      const y = obj.y + dy;
+      return walkable(x, y) && findPathAStar(interior.x, interior.y, x, y, MAP_W, MAP_H, walkable) !== null;
+    });
+    assert.ok(reachable, `${id} must be reachable for training`);
+  }
+  const ignis = createTownNpcs().find((npc) => npc.name === 'Ignis Scaleweaver');
+  assert.ok(ignis);
+  assert.ok(ignis.homeX - ignis.patrolRadius > b.maxX, 'Ignis must not patrol into the courtyard');
 });
 
 test('Zero OSRS-adjacent names appear in player-facing items, skills, waypoints, bounties, world objects, or tutorial text', () => {

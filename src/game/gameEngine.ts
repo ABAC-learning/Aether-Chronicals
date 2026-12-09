@@ -187,6 +187,7 @@ import {
   MAP_H,
   MAP_W,
   populateWorldObjects,
+  relocateFromTrainingFence,
   T_BRIDGE,
   T_DARK_BRIDGE,
   T_FLOOR_STONE,
@@ -595,7 +596,11 @@ export function mountGameEngine(): () => void {
       ) {
         return null;
       }
-      return migrateSaveData(parsed);
+      const migrated = migrateSaveData(parsed);
+      const safePosition = relocateFromTrainingFence(migrated.player.x, migrated.player.y);
+      migrated.player.x = safePosition.x;
+      migrated.player.y = safePosition.y;
+      return migrated;
     } catch {
       return null;
     }
@@ -7011,6 +7016,16 @@ export function mountGameEngine(): () => void {
         rx: isLarge ? 35 : 28,
         ry: isLarge ? 35 : 28,
       });
+      if (o.type === 'tree' && !o.depleted) {
+        candidates.push({
+          kind: 'object',
+          id: cid,
+          cx: o.x * TILE_SIZE + 18,
+          cy: o.y * TILE_SIZE - 31,
+          rx: 22,
+          ry: 23,
+        });
+      }
       const depletedTag = o.depleted && o.cooldown > 0 ? ` (Respawns in ${Math.ceil(o.cooldown)}s)` : '';
       const trapDetail =
         o.type === 'trap' && o.trapReq && o.reqLvl !== undefined
