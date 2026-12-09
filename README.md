@@ -17,6 +17,10 @@ browser, device, or website address opens a separate save; clearing browser
 data can delete it. Updating the existing website does not intentionally reset
 its saves.
 
+The Marketplace unlocks at Combat Lv.50. Existing market orders continue to
+process, but their proceeds and escrow can only be collected or cancelled after
+the Marketplace is unlocked.
+
 The local server prototype and the unfinished Inquisition work remain in this
 repository for future development. Do not expose the prototype to the internet.
 

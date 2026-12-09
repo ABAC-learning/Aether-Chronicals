@@ -9,6 +9,12 @@ import type {
 
 export type MarketCategory = 'all' | 'materials' | 'food' | 'equip' | 'rare';
 
+export const MARKET_UNLOCK_LEVEL = 50;
+
+export function isMarketplaceUnlocked(combatLevel: number): boolean {
+  return combatLevel >= MARKET_UNLOCK_LEVEL;
+}
+
 export const MARKET_CATEGORIES: { id: MarketCategory; label: string }[] = [
   { id: 'all', label: 'All Items' },
   { id: 'materials', label: 'Ores, Logs & Mats' },

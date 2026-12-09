@@ -55,8 +55,10 @@ import {
   ensureMarketItem,
   getMarketCategoryForItem,
   getMarketPriceChangePct,
+  isMarketplaceUnlocked,
   MARKET_CATEGORIES,
   MARKET_CATALOG_IDS,
+  MARKET_UNLOCK_LEVEL,
   postBuyOrder,
   postSellOrder,
   tickMarketplacePrices,
@@ -1164,7 +1166,7 @@ export function mountGameEngine(): () => void {
         tut.active = false;
         AudioFX.levelUp(5);
         logChat(
-          'Starter Guide Complete! Awarded 150 Crystal Coins. Visit the Aetherglen Marketplace or train to Combat Lv.10 to recruit Sir Kaelen (Vanguard) & unlock Gambits!',
+          `Starter Guide Complete! Awarded 150 Crystal Coins. The Marketplace unlocks at Combat Lv.${MARKET_UNLOCK_LEVEL}; recruit Sir Kaelen (Vanguard) & unlock Gambits at Combat Lv.10!`,
           'chat-rare',
           'general',
         );
@@ -1251,6 +1253,9 @@ export function mountGameEngine(): () => void {
       const nextCmb = getCombatLevel();
       if (nextCmb > prevCmb) {
         syncSquadRuntime();
+        if (!isMarketplaceUnlocked(prevCmb) && isMarketplaceUnlocked(nextCmb)) {
+          logChat(`Marketplace unlocked at Combat Lv.${MARKET_UNLOCK_LEVEL}!`, 'chat-rare', 'general');
+        }
         for (const u of saveData.squad) {
           if (u.unlockLevel > prevCmb && u.unlockLevel <= nextCmb) {
             logChat(
@@ -5224,7 +5229,15 @@ export function mountGameEngine(): () => void {
     }
   }
 
+  function requireMarketplaceAccess(): boolean {
+    const level = getCombatLevel();
+    if (isMarketplaceUnlocked(level)) return true;
+    logChat(`Marketplace unlocks at Combat Lv.${MARKET_UNLOCK_LEVEL}. Your Combat Lv. is ${level}.`, 'chat-spirit', 'general');
+    return false;
+  }
+
   function openModal(kind: string, opts?: { useCrystal?: boolean }) {
+    if (kind === 'exchange' && !requireMarketplaceAccess()) return;
     if ((kind === 'gambits' || kind === 'gambit_shop') && !isGambitSystemUnlocked(getCombatLevel())) {
       AudioFX.click();
       logChat(
@@ -8272,6 +8285,7 @@ export function mountGameEngine(): () => void {
   });
   listen(document.getElementById('btn-close-marketplace'), 'click', closeAllModals);
   listen(document.getElementById('btn-market-tick'), 'click', () => {
+    if (!requireMarketplaceAccess()) return;
     if (!saveData.marketplace) saveData.marketplace = createInitialMarketplace();
     const res = tickMarketplacePrices(saveData.marketplace);
     AudioFX.click();
@@ -8303,6 +8317,7 @@ export function mountGameEngine(): () => void {
     }
   });
   listen(mktBody, 'click', (ev) => {
+    if (!requireMarketplaceAccess()) return;
     if (!saveData.marketplace) saveData.marketplace = createInitialMarketplace();
     const mkt = saveData.marketplace;
     const t = ev.target as HTMLElement;

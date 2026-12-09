@@ -2,6 +2,7 @@ import type { BuildingDef, CharacterAppearance, CityGuardEntity, EnemyEntity, Eq
 import { MONSTERS_DEF, WAYPOINTS_DEF } from './data';
 import { createDefaultAppearance, createEmptyEquipment, getResourceRespawnSeconds } from './rules';
 import { HOUSES, HOUSE_INTERIOR, isHouseInterior } from './housing';
+import { MARKET_UNLOCK_LEVEL } from './marketplace';
 import { FRONTIER_CENTERS, HAVEN_X, HAVEN_Y, TOWN_CENTERS, levelAt, progressAt, townDelta, type TownId } from './worldLayout';
 
 export const MAINLAND_SIZE = 512;
@@ -1576,7 +1577,7 @@ export function createTownNpcs(): TownNpcEntity[] {
       appearance: { race: 'human', bodyType: 'male', skin: '#f4c7a1', hairStyle: 'wavy', hairColor: '#5c3a21', facialHair: 'pencil', outfitColor: '#0f766e', outfitStyle: 'noble' },
       equipment: { cloak: 'traveler_cloak', amulet: 'emerald_amulet' },
       dialogue: [
-        'Welcome to the Aetherglen Marketplace! Post Buy or Sell orders for ores, food, gear, or rare Cosmetic Tokens.',
+        `Welcome to the Aetherglen Marketplace! At Combat Lv.${MARKET_UNLOCK_LEVEL}, you can post Buy or Sell orders for ores, food, gear, or rare Cosmetic Tokens.`,
         'Watch the 24h price sparklines closely—prices shift dynamically across the realm as caravans arrive!',
       ],
       barks: [

@@ -11,6 +11,7 @@ import {
   COMPANION_UNLOCK_LEVELS,
   computeAlignedCellUV,
   computeCombatHitXp,
+  computeCombatLevelFromSkills,
   computeCombatStanceModifiers,
   computeCookingActionTicks,
   computeDamageToGuard,
@@ -96,6 +97,7 @@ import {
   createInitialMarketplace,
   ensureMarketItem,
   getMarketPriceChangePct,
+  isMarketplaceUnlocked,
   MARKET_CATALOG_IDS,
   migrateMarketplaceState,
   postBuyOrder,
@@ -1721,6 +1723,20 @@ test('Cooking timer runs 3.6s–4.2s per item and higher-tier skilling nodes sca
   const copperTicks = computeSkillActionTicks({ skillLevel: 1, reqLevel: 1, toolTier: 1, baseTicks: 5, minTicks: 2 });
   const runiteTicks = computeSkillActionTicks({ skillLevel: 50, reqLevel: 50, toolTier: 1, baseTicks: 5, minTicks: 2 });
   assert.ok(runiteTicks > copperTicks, `High-tier Lv.50 ore (${runiteTicks}t) should take longer than Lv.1 copper (${copperTicks}t)`);
+});
+
+test('Marketplace unlocks at combat level 50, not at an individual combat skill level', () => {
+  const skills = {
+    melee: { xp: 0, lvl: 72 },
+    defence: { xp: 0, lvl: 1 },
+    health: { xp: 0, lvl: 10 },
+    devotion: { xp: 0, lvl: 1 },
+  };
+  assert.equal(computeCombatLevelFromSkills(skills), 49);
+  assert.equal(isMarketplaceUnlocked(computeCombatLevelFromSkills(skills)), false);
+  skills.melee.lvl = 73;
+  assert.equal(computeCombatLevelFromSkills(skills), 50);
+  assert.equal(isMarketplaceUnlocked(computeCombatLevelFromSkills(skills)), true);
 });
 
 test('Aetherglen Marketplace supports instant trades, limit order escrow, price ticks, collection, and cancellation', () => {

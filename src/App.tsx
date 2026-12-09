@@ -49,7 +49,7 @@ export default function App() {
                 type="button"
                 tabIndex={-1}
                 aria-label="Open Aetherglen Marketplace"
-                title="Aetherglen Marketplace (Buy & Sell Orders)"
+                title="Aetherglen Marketplace (unlocks at Combat Lv.50)"
               >
                 <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
                   <path d="M12 3v18" />
