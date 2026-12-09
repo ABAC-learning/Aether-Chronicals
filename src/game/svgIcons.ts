@@ -653,7 +653,7 @@ export function getPetSvg(petId: string, size?: number): string {
 }
 
 /**
- * Renders a crisp, multi-layered 32x32 SVG skill crest icon for any of the 14 skills.
+ * Renders a crisp, multi-layered 32x32 SVG skill crest icon.
  */
 export function getSkillSvg(skillId: string, size?: number): string {
   const sizeAttrs = size ? ` width="${size}" height="${size}"` : '';
@@ -844,6 +844,10 @@ export function getSkillSvg(skillId: string, size?: number): string {
         <circle cx="19.6" cy="14.8" r="1.1" fill="#fde047" stroke="${ink}" stroke-width="0.6"/>
         <path d="M25 3.5l1 2 2 .3-1.5 1.4.4 2-1.9-1-1.9 1 .4-2-1.5-1.4 2-.3z" fill="#fef08a" stroke="${ink}" stroke-width="0.7"/>
       `;
+      break;
+    case 'inquisition':
+      defs = `<defs><linearGradient id="${g1}" x1="0%" y1="0%" x2="100%" y2="100%"><stop stop-color="#ddd6fe"/><stop offset="55%" stop-color="#7c3aed"/><stop offset="100%" stop-color="#3b0764"/></linearGradient></defs>`;
+      body = `<path d="M16 3L26 7V15C26 22 21 26 16 29C11 26 6 22 6 15V7Z" fill="url(#${g1})" stroke="${ink}" stroke-width="1.5"/><path d="M16 7V22M11 16H21M13 25L16 22L19 25" fill="none" stroke="#f5f3ff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>`;
       break;
     case 'taming':
     default:

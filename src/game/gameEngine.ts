@@ -5,6 +5,8 @@ import {
   APPEARANCE_PALETTES,
   BOUNTIES_DEF,
   COLLECTION_CATEGORIES,
+  INQUISITION_SHOP_GEAR,
+  INQUISITION_SHOP_UNIQUES,
   ITEMS_DEF,
   MAX_SKILL_LEVEL,
   MONSTERS_DEF,
@@ -60,6 +62,26 @@ import {
   tickMarketplacePrices,
   type MarketCategory,
 } from './marketplace';
+import { isPlayerTradable } from './itemTrade';
+import {
+  acceptInquisitionContract,
+  blockInquisitionTask,
+  buyInquisitionGear,
+  buyInquisitionUpgrade,
+  canDamageInquisitionTarget,
+  completeInquisitionContract,
+  createInquisitionState,
+  HAVEN_INQUISITION_TASKS,
+  hasRoomAfterInquisitionRecipe,
+  inquisitionRegenHp,
+  inquisitionMarkReward,
+  INQUISITION_UPGRADES,
+  openInquisitionBoard,
+  rebindInquisitionWeapon,
+  recordInquisitionKill,
+  rerollInquisitionBoard,
+  skipInquisitionContract,
+} from './inquisition';
 import {
   ALL_EQUIP_SLOTS,
   areAllSkillsMaxed,
@@ -123,6 +145,7 @@ import {
   MAX_BANK_STACK_QTY,
   MAX_BANK_COIN_STACK_QTY,
   migrateSaveData,
+  recordInquisitionTutorialEvent,
   resolveSmoothStep,
   revealFogCircle,
   rollMonsterLoot,
@@ -366,6 +389,7 @@ export function mountGameEngine(): () => void {
     openModal: null as string | null,
     activeStation: null as string | null,
     activeNpcId: null as string | null,
+    inquisitionShopOpen: false,
     npcDialogueLine: 0,
     activeSkillGuideId: 'smithing',
     activeSkillGuideCat: 'All',
@@ -760,6 +784,12 @@ export function mountGameEngine(): () => void {
     return empty >= (qty || 1);
   }
 
+  function hasRoomForStationRecipe(recipe: RecipeDef): boolean {
+    if (hasSpaceFor(recipe.out, recipe.qty)) return true;
+    if (recipe.out !== 'black_titanium' && !ITEMS_DEF[recipe.out]?.inquisitionSetPiece) return false;
+    return hasRoomAfterInquisitionRecipe(saveData.inventory, recipe);
+  }
+
   function getUnitGearStats(equipObj?: Partial<EquipmentMap>, craftedObj?: Partial<EquipmentCraftedMap>) {
     return computeUnitGearBonuses(equipObj, craftedObj);
   }
@@ -839,6 +869,7 @@ export function mountGameEngine(): () => void {
       isFullHandcraftedSet: gear.isFullHandcraftedSet,
       craftedDmgMult: gear.craftedDmgMult,
       craftedResistBonus: gear.craftedResistBonus,
+      inquisitionSetPieces: gear.inquisitionSetPieces,
     };
   }
 
@@ -1013,6 +1044,20 @@ export function mountGameEngine(): () => void {
       }
     } else if (step.id === 'combat_basics' && tut.subFlags.struckDummy) {
       hintText = 'Target locked! Open the Combat tab (or press Spacebar) to unleash a Special Attack!';
+    } else if (step.id === 'inquisition_intro') {
+      const active = inquisitionState().active;
+      const task = active && HAVEN_INQUISITION_TASKS.find((entry) => entry.id === active.taskId);
+      if (!tut.subFlags.metInquisitionBroker) {
+        hintText = 'Speak to Broker Vesper beside the board inside the Bounty Guild, northeast of Haven Square.';
+      } else if (tut.subFlags.claimedInquisitionContract) {
+        hintText = 'Make room for 150 Crystal Coins, then speak to Broker Vesper again to finish the guide.';
+      } else if (!active || !task) {
+        hintText = 'Open Inquisition Contracts and accept an offer. Infected contracts require an equipped weapon.';
+      } else if (active.progress >= task.count) {
+        hintText = 'Targets defeated! Return to Vesper or the board and claim your reward. Leave room for Broker Marks.';
+      } else {
+        hintText = `Defeat ${MONSTERS_DEF[task.targetId].name}: ${active.progress}/${task.count}. Infected require the warded weapon.`;
+      }
     }
     if (hintEl) hintEl.textContent = hintText;
     if (fillEl) fillEl.style.width = `${Math.round(((idx + 0.35) / TUTORIAL_STEPS.length) * 100)}%`;
@@ -1033,14 +1078,18 @@ export function mountGameEngine(): () => void {
       | 'open_gear'
       | 'open_skills'
       | 'hit_dummy'
-      | 'use_spec',
+      | 'use_spec'
+      | 'meet_inquisition_broker'
+      | 'claim_inquisition_contract',
   ) {
     const tut = getTutorialState();
     if (!tut.active || tut.completed || tut.dismissed) return;
     const step = TUTORIAL_STEPS[tut.stepIndex];
     if (!step) return;
 
-    let advance = false;
+    const inquisitionEvent = event === 'meet_inquisition_broker' || event === 'claim_inquisition_contract';
+    const inquisitionReady = inquisitionEvent && recordInquisitionTutorialEvent(tut, event);
+    let advance = step.id === 'inquisition_intro' && inquisitionReady;
     if (step.id === 'movement_camera') {
       if (event === 'player_move') tut.subFlags.moved = true;
       if (event === 'camera_zoom') tut.subFlags.zoomed = true;
@@ -1099,10 +1148,20 @@ export function mountGameEngine(): () => void {
 
     if (advance) {
       tut.stepIndex += 1;
+      if (
+        TUTORIAL_STEPS[tut.stepIndex]?.id === 'inquisition_intro' &&
+        tut.subFlags.metInquisitionBroker && tut.subFlags.claimedInquisitionContract
+      ) tut.stepIndex += 1;
       if (tut.stepIndex >= TUTORIAL_STEPS.length) {
+        if (!addItem('coins', 150)) {
+          tut.stepIndex = TUTORIAL_STEPS.length - 1;
+          logChat('Make room for the Starter Guide reward, then speak to Broker Vesper again.', 'chat-combat', 'general');
+          if (state.settings.autoSave) saveToStorage(true);
+          renderTutorialUI();
+          return;
+        }
         tut.completed = true;
         tut.active = false;
-        addItem('coins', 150);
         AudioFX.levelUp(5);
         logChat(
           'Starter Guide Complete! Awarded 150 Crystal Coins. Visit the Aetherglen Marketplace or train to Combat Lv.10 to recruit Sir Kaelen (Vanguard) & unlock Gambits!',
@@ -1116,6 +1175,9 @@ export function mountGameEngine(): () => void {
         const nextStep = TUTORIAL_STEPS[tut.stepIndex];
         logChat(`Starter Guide: Next step — ${nextStep.title}.`, 'chat-spirit', 'general');
       }
+      if (state.settings.autoSave) saveToStorage(true);
+      renderTutorialUI();
+    } else if (inquisitionEvent) {
       if (state.settings.autoSave) saveToStorage(true);
       renderTutorialUI();
     }
@@ -1403,7 +1465,24 @@ export function mountGameEngine(): () => void {
     }
   }
 
+  function inquisitionState() {
+    return saveData.inquisition ?? (saveData.inquisition = createInquisitionState());
+  }
+
+  function canHurtEnemy(enemy: EnemyEntity, source: 'party' | 'guard' = 'party'): boolean {
+    return canDamageInquisitionTarget(inquisitionState(), HAVEN_INQUISITION_TASKS, enemy.typeId, saveData.equipment.mainhand, source);
+  }
+
+  function warnInquisitionBlocked() {
+    logChat('A cold, violet distortion ripples across the air, halting your strike. Ordinary steel cannot pierce this corruption—speak to the Level 1 Bounty Broker at the Haven Bounty Guild about this feeling.', 'chat-spirit', 'combat');
+  }
+
   function playerAttackEnemy(enemy: EnemyEntity, gambitMult = 1.0, forceSpec = false) {
+    if (!canHurtEnemy(enemy)) {
+      state.combatTargetUid = null;
+      warnInquisitionBlocked();
+      return;
+    }
     const stats = getEquipmentStats();
     const atkStyle = stats.style;
     const skillId = atkStyle;
@@ -1580,6 +1659,26 @@ export function mountGameEngine(): () => void {
         );
       }
     }
+
+    const iq = inquisitionState();
+    const activeTask = HAVEN_INQUISITION_TASKS.find((task) => task.id === iq.active?.taskId);
+    if (activeTask && activeTask.targetId === enemy.typeId) {
+      recordInquisitionKill(iq, HAVEN_INQUISITION_TASKS, enemy.typeId);
+      logChat(`Inquisition: ${iq.active!.progress}/${activeTask.count} ${def.name}.`, 'chat-spirit', 'combat');
+      if (iq.active!.progress >= activeTask.count) logChat('Contract complete. Return to the Haven broker to claim your reward.', 'chat-rare', 'general');
+      renderTutorialUI();
+    }
+    if (enemy.typeId.startsWith('infected_')) {
+      const drops = [{ id: 'coins', qty: 6 + Math.floor(Math.random() * 11) }, { id: 'black_tar', qty: 1 }];
+      for (const drop of drops) {
+        if (state.settings.autoLoot && hasSpaceFor(drop.id, drop.qty)) addItem(drop.id, drop.qty);
+        else spawnGroundLoot(enemy.x, enemy.y, drop.id, drop.qty);
+      }
+      if (state.settings.autoSave) saveToStorage(true);
+      if (state.activeTab === 'inventory') renderActiveTab();
+      return;
+    }
+    if (activeTask && activeTask.targetId === enemy.typeId && state.settings.autoSave) saveToStorage(true);
 
     const stats = getEquipmentStats();
     if (isThugTypeId(enemy.typeId)) {
@@ -2154,7 +2253,7 @@ export function mountGameEngine(): () => void {
       return;
     }
     if (obj.type === 'station' && obj.station) {
-      openModal(obj.station);
+      openModal(obj.id === 'bounty_haven' ? 'inquisition' : obj.station);
       return;
     }
     if (obj.type === 'landmark') {
@@ -2204,6 +2303,7 @@ export function mountGameEngine(): () => void {
   function processTick() {
     if (state.mode !== 'playing') return;
     state.tickCount++;
+    saveData.player.hp = inquisitionRegenHp(saveData.player.hp, getMaxHp(), state.tickCount, saveData.equipment.boots);
 
     if (state.autoCraft) {
       if (state.combatTargetUid || !state.activeStation || state.activeStation !== state.autoCraft.station) {
@@ -2527,7 +2627,7 @@ export function mountGameEngine(): () => void {
 
     const nearbyFoes: GambitFoeSnapshot[] = [];
     for (const e of enemies) {
-      if (!e.alive) continue;
+      if (!e.alive || !canHurtEnemy(e)) continue;
       const dist = Math.hypot(e.x - saveData.player.x, e.y - saveData.player.y);
       const engaged = e.uid === state.combatTargetUid || Boolean(e.targetUid);
       if (dist <= 9.5 && (engaged || (!zone.safe && dist <= 7.5 && (saveData.playerGambitsEnabled || state.combatTargetUid)))) {
@@ -2709,7 +2809,7 @@ export function mountGameEngine(): () => void {
               } else if (heroDecision.actionId === 'cleave_aoe') {
                 playerAttackEnemy(foe, 0.9, false);
                 for (const near of enemies) {
-                  if (!near.alive || near.uid === foe.uid) continue;
+                  if (!near.alive || near.uid === foe.uid || !canHurtEnemy(near)) continue;
                   if (Math.hypot(near.x - foe.x, near.y - foe.y) <= 3.5) {
                     const dmg = Math.max(2, Math.round((4 + playerGearStats.pwr * 0.55) * (0.65 + Math.random() * 0.45)));
                     near.hp = Math.max(0, near.hp - dmg);
@@ -2813,6 +2913,7 @@ export function mountGameEngine(): () => void {
       }
 
       const sqSave = saveData.squad.find((u) => u.id === sq.uid) || saveData.squad[idx];
+      sq.hp = inquisitionRegenHp(sq.hp, sq.maxHp, state.tickCount, sqSave?.equipment.boots);
       const gambitsOn = sqSave?.gambitsEnabled !== false;
       const inActiveFight = Boolean(squadTarget) || nearbyFoes.some((f) => f.targetUid !== null);
 
@@ -2889,7 +2990,7 @@ export function mountGameEngine(): () => void {
 
         // Foe Gambit Execution (100% gear-only scaling!)
         const foe = enemies.find((e) => e.uid === decision.targetUid && e.alive);
-        if (!foe) return;
+        if (!foe || !canHurtEnemy(foe)) return;
         const defDef = MONSTERS_DEF[foe.typeId];
         const enemyStyle = foe.bossStyle || defDef.style;
         const clsStyle: CombatStyle =
@@ -2966,7 +3067,7 @@ export function mountGameEngine(): () => void {
             const splashDmg = Math.max(1, Math.round(dmg * (decision.actionId === 'cleave_aoe' ? 0.85 : 0.35)));
             let extraHits = 0;
             for (const near of enemies) {
-              if (!near.alive || near.uid === foe.uid) continue;
+              if (!near.alive || near.uid === foe.uid || !canHurtEnemy(near)) continue;
               if (Math.hypot(near.x - foe.x, near.y - foe.y) <= 3.6 && extraHits < 3) {
                 extraHits++;
                 near.hp = Math.max(0, near.hp - splashDmg);
@@ -3027,7 +3128,7 @@ export function mountGameEngine(): () => void {
 
     if (activePet && state.combatTargetUid && state.tickCount % 4 === 0) {
       const t = enemies.find((e) => e.uid === state.combatTargetUid && e.alive);
-      if (t) {
+      if (t && canHurtEnemy(t)) {
         const pDef = PETS_DEF[activePet.id];
         const starMul = 1 + (activePet.stars - 1) * 0.2;
         const rarityBoost = 1 + pDef.damageBoost;
@@ -3356,10 +3457,11 @@ export function mountGameEngine(): () => void {
     }
 
     // === CITY & OUTPOST AREA GUARDS (Lv.10+, Immortal, Intercept Intruding Mobs) ===
+    const guardTargets = enemies.filter((enemy) => canHurtEnemy(enemy, 'guard'));
     for (const gd of cityGuards) {
       // Guards cannot be slayed by mobs — always stay at full vitality
       gd.hp = gd.maxHp;
-      const target = selectGuardTarget(gd, enemies, isInSafeTown);
+      const target = selectGuardTarget(gd, guardTargets, isInSafeTown);
       if (target) {
         gd.targetEnemyUid = target.uid;
         const dist = Math.max(Math.abs(gd.x - target.x), Math.abs(gd.y - target.y));
@@ -4752,6 +4854,9 @@ export function mountGameEngine(): () => void {
           <div class="hc-bar"><div class="hc-fill" style="width:${hcPct}%;"></div></div>
           <div style="font-size:10px;color:${stats.isFullHandcraftedSet ? '#86efac' : '#cbd5e1'};margin-top:3px;">${hcBonusTxt}</div>
         </div>
+        ${stats.inquisitionSetPieces > 0 ? `<div class="stone-card" style="font-size:11px;color:#c4b5fd;">
+          Black Titanium Set: ${stats.inquisitionSetPieces}/4 · +${stats.inquisitionSetPieces === 4 ? 10 : stats.inquisitionSetPieces * 2}% equipment accuracy, power and armor
+        </div>` : ''}
         <div class="equip-doll">
           ${slots
             .map((s) => {
@@ -4768,9 +4873,9 @@ export function mountGameEngine(): () => void {
             .join('')}
         </div>
         <div class="stone-card" style="display:grid;grid-template-columns:1fr 1fr 1fr;text-align:center;gap:6px;">
-          <div><div style="font-size:10px;color:var(--text-muted);">Accuracy</div><div class="tabular" style="font-weight:700;color:#60a5fa;">${stats.acc}</div></div>
-          <div><div style="font-size:10px;color:var(--text-muted);">Power</div><div class="tabular" style="font-weight:700;color:#f87171;">${stats.pwr}</div></div>
-          <div><div style="font-size:10px;color:var(--text-muted);">Armor</div><div class="tabular" style="font-weight:700;color:#cbd5e1;">${stats.arm}</div></div>
+          <div><div style="font-size:10px;color:var(--text-muted);">Accuracy</div><div class="tabular" style="font-weight:700;color:#60a5fa;">${Number(stats.acc.toFixed(2))}</div></div>
+          <div><div style="font-size:10px;color:var(--text-muted);">Power</div><div class="tabular" style="font-weight:700;color:#f87171;">${Number(stats.pwr.toFixed(2))}</div></div>
+          <div><div style="font-size:10px;color:var(--text-muted);">Armor</div><div class="tabular" style="font-weight:700;color:#cbd5e1;">${Number(stats.arm.toFixed(2))}</div></div>
         </div>`;
     } else if (tab === 'devotion') {
       const auras = [
@@ -4884,7 +4989,7 @@ export function mountGameEngine(): () => void {
         <div class="stone-card">
           <div style="font-size:11px;font-weight:600;margin-bottom:5px;">New Game+ · Cycle ${saveData.newGamePlusCount || 0}</div>
           <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
-            <span style="font-size:10px;color:var(--text-muted);">${skillsMastered ? 'Mastery complete. Start a fresh adventure while keeping your skills.' : `Requires every skill at Lv.${MAX_SKILL_LEVEL}.`}</span>
+            <span style="font-size:10px;color:var(--text-muted);">${skillsMastered ? 'Mastery complete. Start a fresh adventure while keeping your skills.' : `Requires the original 14 skills at Lv.${MAX_SKILL_LEVEL}; Inquisition is still in development.`}</span>
             <button id="btn-new-game-plus" class="stone-btn danger" type="button" ${skillsMastered ? '' : 'disabled'}>Begin NG+</button>
           </div>
         </div>
@@ -5017,6 +5122,7 @@ export function mountGameEngine(): () => void {
     npc.barkTimer = 6;
     AudioFX.click();
     openModal('npc');
+    if (npc.name === 'Broker Vesper' && npc.regionId === 'haven') markTutorialProgress('meet_inquisition_broker');
   }
 
   function renderNpcDialogueModal() {
@@ -5163,6 +5269,16 @@ export function mountGameEngine(): () => void {
     } else if (kind === 'bounty') {
       document.getElementById('modal-bounty')?.classList.add('open');
       renderBountyModal();
+    } else if (kind === 'inquisition') {
+      state.inquisitionShopOpen = false;
+      const iq = inquisitionState();
+      if (!iq.active) {
+        const result = openInquisitionBoard(iq, HAVEN_INQUISITION_TASKS, 1, saveData.skills.inquisition.lvl);
+        if (!result.ok) logChat(result.error, 'chat-combat', 'general');
+        else if (state.settings.autoSave) saveToStorage(true);
+      }
+      document.getElementById('modal-inquisition')?.classList.add('open');
+      renderInquisitionModal();
     } else if (kind === 'waypoint') {
       document.getElementById('modal-waypoint')?.classList.add('open');
       renderWaypointModal();
@@ -5250,7 +5366,7 @@ export function mountGameEngine(): () => void {
       const q = state.marketSearch.trim().toLowerCase();
       const rows = MARKET_CATALOG_IDS.filter((id) => {
         const def = ITEMS_DEF[id];
-        if (!def || !mkt.items[id]) return false;
+        if (!def || !mkt.items[id] || !isPlayerTradable(id)) return false;
         if (state.marketCat !== 'all' && getMarketCategoryForItem(id) !== state.marketCat) return false;
         if (q && !def.name.toLowerCase().includes(q) && !id.toLowerCase().includes(q)) return false;
         return true;
@@ -5357,7 +5473,7 @@ export function mountGameEngine(): () => void {
     } else if (state.marketTab === 'sell') {
       const invTotals = new Map<string, number>();
       for (const s of saveData.inventory) {
-        if (!s || s.id === 'coins') continue;
+        if (!s || s.id === 'coins' || !isPlayerTradable(s.id)) continue;
         invTotals.set(s.id, (invTotals.get(s.id) || 0) + s.qty);
       }
       const entries = Array.from(invTotals.entries());
@@ -6034,6 +6150,86 @@ export function mountGameEngine(): () => void {
     body.innerHTML = parts.join('');
   }
 
+  function renderInquisitionModal() {
+    const body = document.getElementById('modal-inquisition-body');
+    if (!body) return;
+    const iq = inquisitionState();
+    const active = iq.active;
+    const task = active && HAVEN_INQUISITION_TASKS.find((entry) => entry.id === active.taskId);
+    const marks = [...saveData.inventory, ...saveData.bank].reduce((sum, slot) => sum + (slot?.id === 'broker_marks' ? slot.qty : 0), 0);
+    const header = `<div class="stone-card" style="margin-bottom:10px;font-size:11px;">
+      <strong>Inquisition Lv.${saveData.skills.inquisition.lvl} · ${formatQty(marks)} Broker Marks</strong>
+      <p>Felt the Aether push back, did you? Raw metal slides right off the tainted ones. Take a contract from me, and I'll bind a ward to your weapon—just enough to let you cut down what you're paid to kill.</p>
+      <p>Infected creatures are found east of Haven, around (90, 435). Keep your blessed weapon equipped. Starter contracts award 60 base Marks and 120 base Inquisition XP.</p>
+      <button class="stone-btn" type="button" id="btn-inquisition-bounties">Open original Bounty Board</button>
+      <button class="stone-btn" type="button" id="btn-inquisition-shop">${state.inquisitionShopOpen ? 'View contracts' : 'Open Broker Shop'}</button>
+    </div>`;
+    if (state.inquisitionShopOpen) {
+      const skillLevel = saveData.skills.inquisition.lvl;
+      body.innerHTML = `${header}
+        <div class="stone-card" style="margin-bottom:10px;">
+          <strong>Permanent upgrades</strong>
+          ${INQUISITION_UPGRADES.map((upgrade) => {
+            const owned = iq.upgrades?.[upgrade.id];
+            const unlocked = skillLevel >= upgrade.level;
+            return `<div class="recipe-row">
+              <div><strong>${escapeHtml(upgrade.name)}</strong><br/><span style="font-size:11px;color:var(--text-muted);">${escapeHtml(upgrade.description)} · Lv.${upgrade.level} · ${formatQty(upgrade.price)} Marks</span></div>
+              <button class="stone-btn" type="button" data-inquisition-upgrade="${upgrade.id}" ${owned || !unlocked ? 'disabled' : ''}>${owned ? 'Owned' : unlocked ? 'Buy' : 'Locked'}</button>
+            </div>`;
+          }).join('')}
+        </div>
+        <div class="stone-card" style="margin-bottom:10px;">
+          <strong>Broker Shop · Base Gear and Milestone Uniques</strong>
+          <p>Smelt Black Tar into Black Titanium at a furnace, then trim this gear at an anvil using 3 Black Titanium per piece.
+          Trimmed helm, body, legs and weapon each grant +2% equipment accuracy, power and armor; all four grant +10% instead.</p>
+        </div>
+        ${[...INQUISITION_SHOP_UNIQUES, ...INQUISITION_SHOP_GEAR].map((entry) => {
+          const item = ITEMS_DEF[entry.id];
+          const unlocked = skillLevel >= entry.level;
+          const unique = INQUISITION_SHOP_UNIQUES.find((candidate) => candidate.id === entry.id);
+          return `<div class="recipe-row" data-item-tip="${entry.id}">
+            <div style="display:flex;align-items:center;gap:8px;">${getItemSvg(entry.id, 28)}
+              <div><strong>${escapeHtml(item.name)}</strong><br/>
+                <span style="font-size:11px;color:var(--text-muted);">Inquisition Lv.${entry.level} · ${formatQty(entry.price)} Broker Marks${unique ? `<br/>Passive: ${escapeHtml(unique.passive)}` : ''}</span></div></div>
+            <button class="stone-btn ${unlocked && marks >= entry.price ? 'primary' : ''}" type="button" data-inquisition-buy="${entry.id}" ${unlocked ? '' : 'disabled'}>${unlocked ? 'Buy' : 'Locked'}</button>
+          </div>`;
+        }).join('')}`;
+      return;
+    }
+    if (active && !task) {
+      body.innerHTML = `${header}<div class="stone-card">This contract is unavailable. Skip it to recover the broker board.</div><button class="stone-btn danger" type="button" id="btn-inquisition-skip">Skip (50 Marks)</button>`;
+      return;
+    }
+    if (active && task) {
+      const target = MONSTERS_DEF[task.targetId];
+      const done = active.progress >= task.count;
+      const weapon = active.blessedWeaponId ? ITEMS_DEF[active.blessedWeaponId]?.name || active.blessedWeaponId : null;
+      body.innerHTML = `${header}<div class="stone-card" style="margin-bottom:10px;">
+        <strong>Active: ${escapeHtml(target.name)}</strong> · ${active.progress}/${task.count}
+        ${weapon ? `<p>Bound weapon: ${escapeHtml(weapon)}${saveData.equipment.mainhand !== active.blessedWeaponId ? ' (not equipped)' : ''}</p>` : ''}
+        <p>Reward: ${inquisitionMarkReward(iq, 60)} Broker Marks · 120 base Inquisition XP</p>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;">
+          <button class="stone-btn primary" type="button" id="btn-inquisition-claim" ${done ? '' : 'disabled'}>Claim reward</button>
+          ${task.category === 'infected' ? '<button class="stone-btn" type="button" id="btn-inquisition-rebind">Rebind equipped weapon</button>' : ''}
+          <button class="stone-btn" type="button" id="btn-inquisition-skip">Skip (50 Marks)</button>
+          <button class="stone-btn danger" type="button" data-inquisition-block="${task.id}">Block (200 Marks)</button>
+        </div></div>`;
+      return;
+    }
+    const offers = (iq.boards[1] || []).map((id) => HAVEN_INQUISITION_TASKS.find((task) => task.id === id)).filter((entry) => entry !== undefined);
+    body.innerHTML = `${header}
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;">
+        <strong>Six contract offers</strong><button class="stone-btn" type="button" id="btn-inquisition-reroll" ${iq.rerollUsedAt !== null ? 'disabled' : ''}>Reroll</button>
+      </div>
+      ${iq.rerollUsedAt !== null ? '<p>Complete a contract to unlock another reroll.</p>' : ''}
+      ${offers.map((offer) => `<div class="recipe-row">
+        <div><strong>${escapeHtml(MONSTERS_DEF[offer.targetId].name)}</strong> · Defeat ${offer.count}<br/>
+        <span style="font-size:11px;color:var(--text-muted);">${offer.category === 'infected' ? 'Infected · matching weapon ward required' : 'Standard contract'} · ${inquisitionMarkReward(iq, 60)} Marks · 120 base XP</span></div>
+        <div style="display:flex;gap:5px;"><button class="stone-btn primary" type="button" data-inquisition-accept="${offer.id}">Accept</button>
+        <button class="stone-btn danger" type="button" data-inquisition-block="${offer.id}">Block</button></div>
+      </div>`).join('')}`;
+  }
+
   function renderBountyModal() {
     const body = document.getElementById('modal-bounty-body');
     if (!body) return;
@@ -6281,6 +6477,7 @@ export function mountGameEngine(): () => void {
     toggleGroup('bodytype', app.bodyType || 'male');
     toggleGroup('expr', app.expression || 'neutral');
     toggleGroup('ear', app.earStyle || 'human');
+    toggleGroup('faceshape', app.faceShape || 'classic');
     toggleGroup('nose', app.noseStyle || 'straight');
     toggleGroup('lipstyle', app.lipStyle || 'natural');
     toggleGroup('lipcolor', app.lipColor);
@@ -6452,7 +6649,16 @@ export function mountGameEngine(): () => void {
             </div>
           </div>
           <div class="stone-card">
-            <div style="font-size:11px;font-weight:700;color:var(--brass-bright);">Ears &amp; Nose Sculpt</div>
+            <div style="font-size:11px;font-weight:700;color:var(--brass-bright);">Face, Ears &amp; Nose</div>
+            <div style="font-size:10px;color:var(--text-muted);margin-top:3px;">Face Shape</div>
+            <div class="cust-pill-row">
+              ${APPEARANCE_PALETTES.faceShapes
+                .map(
+                  (shape) => `
+                <button class="stone-btn ${(app.faceShape || 'classic') === shape.id ? 'active' : ''}" type="button" data-cust-faceshape="${shape.id}" style="padding:3px 7px;font-size:11px;">${shape.name}</button>`,
+                )
+                .join('')}
+            </div>
             <div style="font-size:10px;color:var(--text-muted);margin-top:3px;">Ear Style (Normal, Elf, Vampire, Orcish, Fae)</div>
             <div class="cust-pill-row">
               ${APPEARANCE_PALETTES.earStyles
@@ -6557,6 +6763,7 @@ export function mountGameEngine(): () => void {
           </div>
           <div class="stone-card" style="margin-bottom:0;">
             <div style="font-size:11px;font-weight:700;color:var(--brass-bright);">Tailored Clothing Style &amp; Fabric Color</div>
+            <div style="font-size:10px;color:var(--text-muted);margin-top:3px;">Corsair and Moonlit styles show when female characters have no chest armor; leg armor covers the lower style.</div>
             <div class="cust-pill-row" style="margin-top:4px;">
               ${APPEARANCE_PALETTES.outfitStyles
                 .map(
@@ -6598,7 +6805,7 @@ export function mountGameEngine(): () => void {
       const hasMats =
         Object.entries(r.req).every(([k, q]) => countItem(k) >= q) && (!r.cost || countItem('coins') >= r.cost);
       if (!hasMats) break;
-      if (!hasSpaceFor(r.out, r.qty)) {
+      if (!hasRoomForStationRecipe(r)) {
         logChat('Inventory full!', 'chat-normal', 'skill');
         break;
       }
@@ -6711,6 +6918,10 @@ export function mountGameEngine(): () => void {
     const def = ITEMS_DEF[slot.id];
 
     if (state.openModal === 'shop') {
+      if (!isPlayerTradable(slot.id)) {
+        logChat(`${def.name} cannot be sold.`, 'chat-normal', 'general');
+        return;
+      }
       const sellVal = Math.max(1, Math.floor(def.value * (def.crafted ? 0.8 : 0.6)));
       if (slot.id === 'coins') return;
       if (slot.qty > 1) slot.qty--;
@@ -7091,6 +7302,12 @@ export function mountGameEngine(): () => void {
     if (overrideKind !== 'walk' && found && found.kind === 'enemy') {
       const targetEnemy = found.target as EnemyEntity;
       state.combatTargetUid = null;
+      if (!canHurtEnemy(targetEnemy)) {
+        state.pendingAction = null;
+        state.path = [];
+        warnInquisitionBlocked();
+        return;
+      }
       const stats = getEquipmentStats();
       const dist = Math.hypot(state.playerVis.x - targetEnemy.visX, state.playerVis.y - targetEnemy.visY);
       if (dist <= stats.range + 0.6) {
@@ -7454,7 +7671,7 @@ export function mountGameEngine(): () => void {
     }
     if (state.combatTargetUid) {
       const target = enemies.find((e) => e.uid === state.combatTargetUid && e.alive);
-      if (target) {
+      if (target && canHurtEnemy(target)) {
         const rarityBoost = 1 + pDef.damageBoost;
         let specMult = 1.8;
         if (pDef.legendaryEffect === 'phoenix_renewal') {
@@ -7960,6 +8177,7 @@ export function mountGameEngine(): () => void {
     }
   });
   listen(document.getElementById('btn-close-bounty'), 'click', closeAllModals);
+  listen(document.getElementById('btn-close-inquisition'), 'click', closeAllModals);
   listen(document.getElementById('btn-close-house'), 'click', closeAllModals);
   listen(document.getElementById('btn-close-wardrobe'), 'click', closeAllModals);
   listen(document.getElementById('modal-house-body'), 'click', (ev) => {
@@ -8497,7 +8715,7 @@ export function mountGameEngine(): () => void {
         logChat('You do not have the required materials.', 'chat-normal', 'skill');
         return;
       }
-      if (!hasSpaceFor(r.out, r.qty)) {
+      if (!hasRoomForStationRecipe(r)) {
         logChat('Inventory full!', 'chat-normal', 'skill');
         return;
       }
@@ -8606,6 +8824,16 @@ export function mountGameEngine(): () => void {
       info.appearance.earStyle = ear.dataset.custEar as EarStyle;
       AudioFX.click();
       commitCustomizerUpdate(true);
+      return;
+    }
+    const faceShape = target.closest('[data-cust-faceshape]') as HTMLElement | null;
+    if (faceShape) {
+      const shape = APPEARANCE_PALETTES.faceShapes.find((option) => option.id === faceShape.dataset.custFaceshape);
+      if (shape) {
+        info.appearance.faceShape = shape.id;
+        AudioFX.click();
+        commitCustomizerUpdate(true);
+      }
       return;
     }
     const nose = target.closest('[data-cust-nose]') as HTMLElement | null;
@@ -8927,6 +9155,105 @@ export function mountGameEngine(): () => void {
     renderActiveTab();
   });
 
+  listen(document.getElementById('modal-inquisition-body'), 'click', (ev) => {
+    const target = ev.target as HTMLElement;
+    if (target.closest('#btn-inquisition-bounties')) {
+      openModal('bounty');
+      return;
+    }
+    if (target.closest('#btn-inquisition-shop')) {
+      state.inquisitionShopOpen = !state.inquisitionShopOpen;
+      renderInquisitionModal();
+      return;
+    }
+    const upgrade = target.closest('[data-inquisition-upgrade]') as HTMLElement | null;
+    if (upgrade?.dataset.inquisitionUpgrade) {
+      const result = buyInquisitionUpgrade(inquisitionState(), saveData, upgrade.dataset.inquisitionUpgrade, saveData.skills.inquisition.lvl);
+      if (!result.ok) {
+        logChat(result.error, 'chat-combat', 'general');
+        return;
+      }
+      logChat(`Upgrade purchased for ${result.cost} Broker Marks.`, 'chat-spirit', 'general');
+      if (state.settings.autoSave) saveToStorage(true);
+      renderInquisitionModal();
+      renderHUD();
+      if (state.activeTab === 'inventory') renderActiveTab();
+      return;
+    }
+    const buy = target.closest('[data-inquisition-buy]') as HTMLElement | null;
+    if (buy?.dataset.inquisitionBuy) {
+      const itemId = buy.dataset.inquisitionBuy;
+      const result = buyInquisitionGear(saveData, itemId, saveData.skills.inquisition.lvl);
+      if (!result.ok) {
+        logChat(result.error, 'chat-combat', 'general');
+        return;
+      }
+      logChat(`Purchased ${ITEMS_DEF[itemId].name} for ${result.cost} Broker Marks.`, 'chat-spirit', 'general');
+      if (state.settings.autoSave) saveToStorage(true);
+      renderInquisitionModal();
+      renderHUD();
+      if (state.activeTab === 'inventory') renderActiveTab();
+      return;
+    }
+    const iq = inquisitionState();
+    const skillLevel = saveData.skills.inquisition.lvl;
+    let result: ReturnType<typeof openInquisitionBoard> | null = null;
+    let message = '';
+    const accept = target.closest('[data-inquisition-accept]') as HTMLElement | null;
+    const block = target.closest('[data-inquisition-block]') as HTMLElement | null;
+    if (accept?.dataset.inquisitionAccept) {
+      const task = HAVEN_INQUISITION_TASKS.find((entry) => entry.id === accept.dataset.inquisitionAccept);
+      if (!task) return;
+      result = acceptInquisitionContract(iq, HAVEN_INQUISITION_TASKS, 1, task.id, skillLevel, saveData.equipment.mainhand);
+      if (result.ok) {
+        const name = MONSTERS_DEF[task.targetId].name;
+        message = task.category === 'infected'
+          ? `Contract sealed. Hold still. (A faint, dark-purple sheen washes over your weapon.) Your steel is bound to ${name}. Don't waste the blessing.`
+          : `Contract accepted: defeat ${task.count} ${name}.`;
+      }
+    } else if (block?.dataset.inquisitionBlock) {
+      result = blockInquisitionTask(iq, HAVEN_INQUISITION_TASKS, 1, block.dataset.inquisitionBlock, skillLevel, saveData);
+      message = 'Task blocked for 200 Broker Marks.';
+    } else if (target.closest('#btn-inquisition-reroll')) {
+      result = rerollInquisitionBoard(iq, HAVEN_INQUISITION_TASKS, 1, skillLevel);
+      message = 'Offers rerolled. Complete a contract before rerolling again.';
+    } else if (target.closest('#btn-inquisition-skip')) {
+      result = skipInquisitionContract(iq, saveData);
+      message = 'Contract skipped for 50 Broker Marks.';
+    } else if (target.closest('#btn-inquisition-rebind')) {
+      result = rebindInquisitionWeapon(iq, HAVEN_INQUISITION_TASKS, saveData.equipment.mainhand);
+      message = 'The broker binds your equipped weapon to the active contract.';
+    } else if (target.closest('#btn-inquisition-claim')) {
+      const reward = inquisitionMarkReward(iq, 60);
+      if (!hasSpaceFor('broker_marks', reward)) {
+        logChat('Make room in your inventory for Broker Marks before claiming.', 'chat-combat', 'general');
+        return;
+      }
+      result = completeInquisitionContract(iq, HAVEN_INQUISITION_TASKS);
+      if (result.ok) {
+        addItem('broker_marks', reward);
+        addSkillXp('inquisition', 120);
+        message = `Contract completed! Awarded ${reward} Broker Marks and 120 base Inquisition XP.`;
+        markTutorialProgress('claim_inquisition_contract');
+      }
+    }
+    if (!result) return;
+    if (!result.ok) {
+      logChat(result.error, 'chat-combat', 'general');
+      return;
+    }
+    logChat(message, 'chat-spirit', 'general');
+    if (!iq.active && !iq.boards[1]) {
+      const boardResult = openInquisitionBoard(iq, HAVEN_INQUISITION_TASKS, 1, skillLevel);
+      if (!boardResult.ok) logChat(boardResult.error, 'chat-combat', 'general');
+    }
+    if (state.settings.autoSave) saveToStorage(true);
+    renderInquisitionModal();
+    renderTutorialUI();
+    renderHUD();
+    if (state.activeTab === 'inventory' || state.activeTab === 'skills') renderActiveTab();
+  });
+
   listen(document.getElementById('modal-bounty-body'), 'click', (ev) => {
     const target = ev.target as HTMLElement;
     if (target.id === 'btn-bounty-claim') {
@@ -9173,6 +9500,9 @@ export function mountGameEngine(): () => void {
         html += deltaRow('Accuracy', def.acc, curDef?.acc);
         html += deltaRow('Power', def.pwr, curDef?.pwr);
         html += deltaRow('Armor', def.arm, curDef?.arm);
+        const inquisitionUnique = INQUISITION_SHOP_UNIQUES.find((entry) => entry.id === tipId);
+        if (inquisitionUnique) html += `<div class="tt-note">Passive: ${escapeHtml(inquisitionUnique.passive)}</div>`;
+        if (def.inquisitionSetPiece) html += `<div class="tt-note">Counts toward the Black Titanium set.</div>`;
         if (curDef) html += `<div style="font-size:10px;color:var(--text-muted);margin-top:3px;">vs ${escapeHtml(curDef.name)}</div>`;
       } else {
         if (def.heal) html += `<div class="tt-row"><span>Restores HP:</span><span class="tt-up">+${def.heal}</span></div>`;
@@ -9635,7 +9965,7 @@ export function mountGameEngine(): () => void {
   }
   document.getElementById('btn-mute')?.classList.toggle('muted', state.settings.muted);
   updateZoomLabel();
-  logChat('Welcome to Aetherglen Chronicles! Explore Haven Capital, venture to the 4 Corner Outposts, and press M for the World Atlas.', 'chat-normal', 'general');
+  logChat('Welcome to Masters of Kolgarth! Explore Haven Capital, venture to the 4 Corner Outposts, and press M for the World Atlas.', 'chat-normal', 'general');
   if (hadSave) logChat('Saved progress loaded from local storage.', 'chat-save', 'general');
   renderHUD();
   renderActiveTab();

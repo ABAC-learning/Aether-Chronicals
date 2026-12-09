@@ -25,12 +25,16 @@ export const SKILLS_DEF: SkillDef[] = [
   { id: 'crafting', name: 'Crafting', color: '#d97706', startLvl: 1 },
   { id: 'trapping', name: 'Trapping', color: '#84cc16', startLvl: 1 },
   { id: 'taming', name: 'Taming', color: '#a855f7', startLvl: 1 },
+  { id: 'inquisition', name: 'Inquisition', color: '#a78bfa', startLvl: 1 },
 ];
 
 export const MAX_SKILL_LEVEL = 100;
 
 export const ITEMS_DEF: Record<string, ItemDef> = {
   coins: { name: 'Crystal Coins', cat: 'currency', stack: true, value: 1, color: '#67e8f9', shape: 'coin' },
+  broker_marks: { name: 'Broker Marks', cat: 'currency', stack: true, tradable: false, value: 1, color: '#6d28a3', trim: '#a78bfa', shape: 'token' },
+  black_tar: { name: 'Black Tar', cat: 'material', stack: true, tradable: false, value: 1, color: '#282038', shape: 'potion' },
+  black_titanium: { name: 'Black Titanium', cat: 'material', stack: true, tradable: false, value: 1, color: '#30273c', shape: 'bar' },
   aether_shard: { name: 'Aether Shard', cat: 'material', stack: true, value: 12, color: '#c084fc', shape: 'shard' },
   feather: { name: 'Swift Feather', cat: 'material', stack: true, value: 3, color: '#f8fafc', shape: 'feather' },
   bones: { name: 'Monster Bones', cat: 'bones', stack: true, value: 4, xp: 16, color: '#e7e5e4', shape: 'bones' },
@@ -258,6 +262,60 @@ ITEMS_DEF.dragonhide_chaps = ITEMS_DEF.red_wyrm_chaps;
 ITEMS_DEF.dragonhide_vambs = ITEMS_DEF.red_wyrm_vambs;
 ITEMS_DEF.dragonhide_cowl = ITEMS_DEF.red_wyrm_cowl;
 
+export const INQUISITION_SHOP_GEAR: { id: string; level: number; price: number }[] = [];
+for (const [level, material, price] of [
+  [25, 'steel', 300],
+  [50, 'rune', 700],
+  [75, 'dragonstone', 1400],
+  [100, 'aetherium', 2800],
+] as const) {
+  for (const [part, source] of [
+    ['helm', `${material}_helm`],
+    ['chest', `${material}_platebody`],
+    ['legs', `${material}_platelegs`],
+    ['weapon', `${material}_scimitar`],
+  ] as const) {
+    const id = `inquisition_${level}_${part}`;
+    const base = ITEMS_DEF[source];
+    ITEMS_DEF[id] = {
+      ...base, name: `Inquisition ${level} ${part === 'weapon' ? 'Sabre' : part === 'chest' ? 'Platebody' : part === 'legs' ? 'Platelegs' : 'Helm'}`,
+      reqLvl: level, color: '#3b3544', trim: '#6d28a3', tradable: false, crafted: false,
+    };
+    ITEMS_DEF[`${id}_trimmed`] = {
+      ...ITEMS_DEF[id], name: `Black Titanium ${level} ${part === 'weapon' ? 'Sabre' : part === 'chest' ? 'Platebody' : part === 'legs' ? 'Platelegs' : 'Helm'}`,
+      color: '#201c28', trim: '#a855f7', inquisitionSetPiece: true, crafted: true,
+    };
+    INQUISITION_SHOP_GEAR.push({ id, level, price });
+  }
+}
+
+export const INQUISITION_SHOP_UNIQUES = [
+  { id: 'inquisition_13_blade', level: 13, price: 180, source: 'iron_scimitar', name: 'Vesper Blade', bonus: { pwr: 0.03 }, passive: '+3% equipment power' },
+  { id: 'inquisition_22_boots', level: 22, price: 300, source: 'steel_boots', name: 'Vesper Treads', bonus: { arm: 0.03 }, passive: '+3% equipment armor' },
+  { id: 'inquisition_45_cape', level: 45, price: 850, source: 'sylvan_cloak', name: 'Veil of the Inquisitor', bonus: { acc: 0.02, arm: 0.02 }, passive: '+2% equipment accuracy and armor' },
+  { id: 'inquisition_65_bow', level: 65, price: 1800, source: 'bloodwood_longbow', name: 'Violet Recurve', bonus: { acc: 0.03 }, passive: '+3% equipment accuracy' },
+  { id: 'inquisition_81_helm', level: 81, price: 2600, source: 'celestial_helm', name: 'Inquisitor Crown', bonus: { arm: 0.04 }, passive: '+4% equipment armor' },
+  { id: 'inquisition_100_staff', level: 100, price: 5000, source: 'aetherium_staff', name: 'Staff of the Last Ward', bonus: { pwr: 0.04 }, passive: '+4% equipment power' },
+  { id: 'inquisition_100_boots', level: 100, price: 5000, source: 'celestial_boots', name: 'Treads of Renewal', bonus: {}, passive: 'Restore 1% maximum HP every 5 game ticks' },
+] as const;
+
+for (const item of INQUISITION_SHOP_UNIQUES) {
+  const base = ITEMS_DEF[item.source];
+  ITEMS_DEF[item.id] = {
+    ...base,
+    name: item.name,
+    reqLvl: item.level,
+    color: '#282032',
+    trim: '#a855f7',
+    tradable: false,
+    crafted: false,
+    rare: true,
+    inquisitionSetPiece: base.slot === 'mainhand' || base.slot === 'helm',
+    inquisitionBonus: item.bonus,
+    inquisitionRegen: item.id === 'inquisition_100_boots',
+  };
+}
+
 export const PETS_DEF: Record<string, PetDef> = {
   scarlet_swift: { id: 'scarlet_swift', name: 'Scarlet Swift', species: 'Songbird', color: '#ef4444', accent: '#fde047', perk: '+10% Gathering Speed', basePwr: 5, specName: 'Gale Peck', specDesc: 'Swift wind strike + restores 15% Run Energy', rarity: 'common', damageBoost: 0.01 },
   bog_salamander: { id: 'bog_salamander', name: 'Bog Salamander', species: 'Amphibian', color: '#22c55e', accent: '#a3e635', perk: '+4 HP Heal every 6 ticks', basePwr: 8, specName: 'Mire Balm', specDesc: 'Heals player and active squadmates for 14 HP', rarity: 'common', damageBoost: 0.02 },
@@ -289,6 +347,7 @@ export const PETS_DEF: Record<string, PetDef> = {
 export const RECIPES_DEF: Record<string, RecipeDef[]> = {
   furnace: [
     { out: 'bronze_bar', qty: 1, lvl: 1, xp: 14, skill: 'smithing', req: { copper_ore: 1 } },
+    { out: 'black_titanium', qty: 1, lvl: 1, xp: 14, skill: 'smithing', req: { black_tar: 1 } },
     { out: 'iron_bar', qty: 1, lvl: 10, xp: 26, skill: 'smithing', req: { iron_ore: 1 } },
     { out: 'steel_bar', qty: 1, lvl: 20, xp: 42, skill: 'smithing', req: { iron_ore: 1, coal_ore: 1 } },
     { out: 'gold_bar', qty: 1, lvl: 22, xp: 45, skill: 'smithing', req: { gold_ore: 1 } },
@@ -381,6 +440,13 @@ export const RECIPES_DEF: Record<string, RecipeDef[]> = {
     { out: 'astral_koi', qty: 1, lvl: 70, xp: 240, skill: 'cooking', req: { raw_astral_koi: 1 } },
   ],
 };
+
+for (const item of INQUISITION_SHOP_GEAR) {
+  RECIPES_DEF.anvil.push({
+    out: `${item.id}_trimmed`, qty: 1, lvl: item.level, xp: item.level * 3,
+    skill: 'smithing', req: { [item.id]: 1, black_titanium: 3 },
+  });
+}
 
 const TIER_RECIPE_MATS = [
   { bar: 'bronze_bar', logs: 'oak_logs', hide: 'soft_leather', gem: null },
@@ -697,6 +763,23 @@ export const MONSTERS_DEF: Record<string, MonsterDef> = {
   },
 };
 
+for (const [id, baseId, name] of [
+  ['infected_cow', 'pasture_cow', 'Infected Cow'],
+  ['infected_goblin', 'cave_goblin', 'Infected Goblin'],
+  ['infected_crab', 'shellback_crab', 'Infected Crab'],
+] as const) {
+  MONSTERS_DEF[id] = {
+    ...MONSTERS_DEF[baseId],
+    id,
+    name,
+    spriteBaseId: baseId,
+    aggressive: false,
+    color: '#62388b',
+    accent: '#c084fc',
+    drops: { always: [], common: [], uncommon: [], rare: [] },
+  };
+}
+
 export const COLLECTION_CATEGORIES = [
   { id: 'boss', name: 'Milestones', items: ['vanguard_sunblade', 'galehunter_longbow', 'embercore_staff', 'aegis_of_dawn', 'crimson_greatsword', 'venomfang_recurve', 'abyssal_flame_staff', 'basalt_tower_shield', 'soulreaper_scythe', 'stormcaller_bow', 'starfall_scepter', 'dragonfire_bulwark', 'godslayer_claymore', 'infinity_voidbow', 'eternal_cosmos_staff', 'crown_of_eternal', 'regalia_of_eternal', 'pet:mini_sovereign'] },
   { id: 'ruins', name: 'Sunken Ruins', items: ['ring_of_wealth', 'ranger_boots', 'tome_of_sparks', 'granite_shield', 'rune_scimitar', 'vanguard_sunblade', 'aegis_of_dawn'] },
@@ -894,6 +977,12 @@ export const APPEARANCE_PALETTES = {
     { id: 'orc' as const, name: 'Orcish' },
     { id: 'fae' as const, name: 'Fae' },
   ],
+  faceShapes: [
+    { id: 'classic' as const, name: 'Classic' },
+    { id: 'round' as const, name: 'Round' },
+    { id: 'heart' as const, name: 'Heart' },
+    { id: 'square' as const, name: 'Square' },
+  ],
   noseStyles: [
     { id: 'straight' as const, name: 'Straight' },
     { id: 'button' as const, name: 'Button' },
@@ -953,6 +1042,8 @@ export const APPEARANCE_PALETTES = {
     { id: 'noble' as const, name: 'Noble Tunic' },
     { id: 'ranger' as const, name: 'Ranger Coat' },
     { id: 'mystic' as const, name: 'Arcane Vestment' },
+    { id: 'corsair' as const, name: 'Corsair' },
+    { id: 'moonlit' as const, name: 'Moonlit' },
   ],
   outfits: ['#2563eb', '#b91c1c', '#15803d', '#7e22ce', '#b45309', '#334155', '#be185d', '#0f766e', '#e2e8f0'],
 };

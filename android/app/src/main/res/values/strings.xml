@@ -1,7 +1,7 @@
 <?xml version='1.0' encoding='utf-8'?>
 <resources>
-    <string name="app_name">Aetherglen Chronicles</string>
-    <string name="title_activity_main">Aetherglen Chronicles</string>
+    <string name="app_name">Masters of Kolgarth</string>
+    <string name="title_activity_main">Masters of Kolgarth</string>
     <string name="package_name">com.aetherglen.chronicles</string>
     <string name="custom_url_scheme">com.aetherglen.chronicles</string>
 </resources>

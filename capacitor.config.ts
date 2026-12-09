@@ -2,7 +2,7 @@ import type { CapacitorConfig } from '@capacitor/cli';
 
 const config: CapacitorConfig = {
   appId: 'com.aetherglen.chronicles',
-  appName: 'Aetherglen Chronicles',
+  appName: 'Masters of Kolgarth',
   webDir: 'dist',
   backgroundColor: '#141728',
   loggingBehavior: 'none',

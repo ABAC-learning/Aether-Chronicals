@@ -19,6 +19,7 @@ import {
 } from './gambits';
 import { createInitialMarketplace, migrateMarketplaceState } from './marketplace';
 import { HOUSES, isHouseInterior, OUTFITS } from './housing';
+import { createInquisitionState } from './inquisition';
 import type {
   AlignedUVRect,
   CharacterAppearance,
@@ -340,6 +341,7 @@ export interface UnitGearStatsSummary {
   isFullHandcraftedSet: boolean;
   craftedDmgMult: number;
   craftedResistBonus: number;
+  inquisitionSetPieces: number;
 }
 
 /**
@@ -365,6 +367,9 @@ export function computeUnitGearBonuses(
   let craftedDefSlots = 0;
   let totalDefSlots = 0;
   let weaponCrafted = false;
+  let inquisitionAcc = 0;
+  let inquisitionPwr = 0;
+  let inquisitionArm = 0;
 
   for (const slot of ALL_EQUIP_SLOTS) {
     const id = eq[slot];
@@ -385,6 +390,9 @@ export function computeUnitGearBonuses(
     pwr += Math.round((def.pwr || 0) * pieceMult);
     arm += Math.round((def.arm || 0) * pieceMult);
     dropLuck += def.dropLuck || 0;
+    inquisitionAcc += def.inquisitionBonus?.acc || 0;
+    inquisitionPwr += def.inquisitionBonus?.pwr || 0;
+    inquisitionArm += def.inquisitionBonus?.arm || 0;
 
     if (slot === 'mainhand') {
       if (def.speed) speed = def.speed;
@@ -396,6 +404,15 @@ export function computeUnitGearBonuses(
       if (isCrafted) craftedDefSlots++;
     }
   }
+
+  const setPieces = (['helm', 'chest', 'legs', 'mainhand'] as const).filter((slot) => {
+    const id = eq[slot];
+    return Boolean(id && ITEMS_DEF[id]?.slot === slot && ITEMS_DEF[id].inquisitionSetPiece);
+  }).length;
+  const setMultiplier = 1 + (setPieces === 4 ? 0.1 : setPieces * 0.02);
+  acc *= setMultiplier * (1 + inquisitionAcc);
+  pwr *= setMultiplier * (1 + inquisitionPwr);
+  arm *= setMultiplier * (1 + inquisitionArm);
 
   const craftedDmgMult = isFullHandcraftedSet ? 1.2 : weaponCrafted || craftedCount >= 3 ? 1.1 : 1.0;
   const craftedResistBonus = isFullHandcraftedSet
@@ -418,6 +435,7 @@ export function computeUnitGearBonuses(
     isFullHandcraftedSet,
     craftedDmgMult,
     craftedResistBonus,
+    inquisitionSetPieces: setPieces,
   };
 }
 
@@ -698,6 +716,7 @@ export function createDefaultAppearance(overrides?: Partial<CharacterAppearance>
       bodyType: 'male' as const,
       skin: rDef.defaultSkin,
       earStyle: rDef.defaultEar,
+      faceShape: 'classic' as const,
       noseStyle: rDef.defaultNose,
       lipStyle: rDef.defaultLipStyle,
       lipColor: rDef.defaultLipColor,
@@ -978,6 +997,7 @@ export function createDefaultSave(): SaveData {
     collectionLog: { 'pet:scarlet_swift': 1 },
     unlockedWaypoints: ['haven'],
     activeBounty: null,
+    inquisition: createInquisitionState(),
     exploredFog: encodeFogGrid(startFog),
     bankPlaceholders: true,
     cosmeticUnlocks: [],
@@ -991,7 +1011,7 @@ export function createDefaultSave(): SaveData {
 }
 
 export function areAllSkillsMaxed(skills: Record<string, { xp: number; lvl: number }>): boolean {
-  return SKILLS_DEF.every((skill) => (skills[skill.id]?.lvl || 1) >= MAX_SKILL_LEVEL);
+  return SKILLS_DEF.filter((skill) => skill.id !== 'inquisition').every((skill) => (skills[skill.id]?.lvl || 1) >= MAX_SKILL_LEVEL);
 }
 
 export function createNewGamePlusSave(current: SaveData): SaveData {
@@ -1000,11 +1020,21 @@ export function createNewGamePlusSave(current: SaveData): SaveData {
   next.playerClass = current.playerClass;
   next.playerAppearance = current.playerAppearance;
   next.skills = Object.fromEntries(
-    SKILLS_DEF.map((skill) => [skill.id, { ...current.skills[skill.id] }]),
+    SKILLS_DEF.map((skill) => [skill.id, { ...(current.skills[skill.id] || next.skills[skill.id]) }]),
   );
   next.cosmeticUnlocks = [...(current.cosmeticUnlocks || [])];
   next.houseId = current.houseId || null;
   next.equippedOutfit = current.equippedOutfit || null;
+  if (current.inquisition) {
+    next.inquisition = {
+      boards: Object.fromEntries(Object.entries(current.inquisition.boards).map(([level, board]) => [level, [...board]])),
+      blocked: [...current.inquisition.blocked],
+      active: current.inquisition.active ? { ...current.inquisition.active } : null,
+      rerollUsedAt: current.inquisition.rerollUsedAt,
+      ...(current.inquisition.upgrades ? { upgrades: { ...current.inquisition.upgrades } } : {}),
+      ...(current.inquisition.streak !== undefined ? { streak: current.inquisition.streak } : {}),
+    };
+  }
   next.settings = { ...current.settings };
   next.newGamePlusCount = (current.newGamePlusCount || 0) + 1;
   return next;
@@ -1102,6 +1132,7 @@ export function migrateSaveData(raw: Partial<SaveData> | null | undefined): Save
     collectionLog: raw.collectionLog && typeof raw.collectionLog === 'object' ? raw.collectionLog : def.collectionLog,
     unlockedWaypoints: rawWps.length ? (rawWps.includes('haven') ? rawWps : ['haven', ...rawWps]) : def.unlockedWaypoints,
     activeBounty: raw.activeBounty && typeof raw.activeBounty === 'object' ? raw.activeBounty : null,
+    inquisition: raw.inquisition ?? createInquisitionState(),
     completedQuestIds: Array.isArray(raw.completedQuestIds) ? raw.completedQuestIds : [],
     exploredFog: encodeFogGrid(fog),
     bankPlaceholders: typeof raw.bankPlaceholders === 'boolean' ? raw.bankPlaceholders : true,
@@ -2358,6 +2389,7 @@ export const VALID_NON_CRAFT_MODALS = [
   'daycare',
   'customizer',
   'bounty',
+  'inquisition',
   'waypoint',
   'worldmap',
   'gambits',
@@ -2636,7 +2668,7 @@ const HEALTH_MILESTONES: { lvl: number; name: string; summary: string; detail: s
 const skillGuideCache = new Map<string, SkillUnlockEntry[]>();
 
 /**
- * Builds the complete, level-sorted unlock guide for any of the 14 skills,
+ * Builds the level-sorted unlock guide for each skill,
  * including exact crafting station, ingredients, tools, and cross-referenced
  * crafting recipes for combat gear.
  */
@@ -2646,7 +2678,14 @@ export function getSkillUnlockEntries(skillId: string): SkillUnlockEntry[] {
 
   const entries: SkillUnlockEntry[] = [];
 
-  if (skillId === 'smithing' || skillId === 'crafting' || skillId === 'cooking' || skillId === 'taming') {
+  if (skillId === 'inquisition') {
+    entries.push(
+      { id: 'inquisition:broker', skillId, level: 1, name: 'Haven Broker', category: 'Contracts', summary: 'Take contracts at the Haven Bounty Guild.' },
+      { id: 'inquisition:ward', skillId, level: 1, name: 'Weapon Ward', category: 'Contracts', summary: 'A matching contract binds your equipped weapon against infected creatures.' },
+      { id: 'inquisition:marks', skillId, level: 1, name: 'Broker Marks', category: 'Rewards', summary: 'Complete contracts to earn untradable Broker Marks.' },
+      { id: 'inquisition:tar', skillId, level: 1, name: 'Black Tar', category: 'Rewards', summary: 'Infected creatures drop Black Tar while on task.' },
+    );
+  } else if (skillId === 'smithing' || skillId === 'crafting' || skillId === 'cooking' || skillId === 'taming') {
     for (const [station, recipes] of Object.entries(RECIPES_DEF)) {
       const stationLabel = STATION_LABELS[station] || station;
       for (const r of recipes) {
@@ -3081,7 +3120,25 @@ export const TUTORIAL_STEPS: TutorialStepDef[] = [
     pointerTargetSelector: 'button[data-tab="combat"]',
     pointerLabel: 'Combat & Spec',
   },
+  {
+    id: 'inquisition_intro',
+    title: '8. Your First Inquisition Contract',
+    instruction: 'Meet Broker Vesper in the Bounty Guild northeast of Haven Square. Accept a contract, defeat its targets, and return to claim your reward.',
+    hint: 'Speak to Vesper inside the Bounty Guild, beside the contract board.',
+    pointerTargetSelector: null,
+    pointerLabel: '',
+  },
 ];
+
+export function recordInquisitionTutorialEvent(
+  tutorial: TutorialState,
+  event: 'meet_inquisition_broker' | 'claim_inquisition_contract',
+): boolean {
+  if (!tutorial.active || tutorial.completed || tutorial.dismissed) return false;
+  if (event === 'meet_inquisition_broker') tutorial.subFlags.metInquisitionBroker = true;
+  else tutorial.subFlags.claimedInquisitionContract = true;
+  return Boolean(tutorial.subFlags.metInquisitionBroker && tutorial.subFlags.claimedInquisitionContract);
+}
 
 export function createDefaultTutorialState(): TutorialState {
   return {

@@ -320,6 +320,14 @@ export default function App() {
               <div id="modal-bounty-body" className="modal-scroll" />
             </div>
 
+            <div id="modal-inquisition" className="world-modal" role="dialog" aria-label="Haven Inquisition Broker">
+              <div className="modal-header">
+                <span className="modal-title">Haven Inquisition Broker</span>
+                <button id="btn-close-inquisition" className="stone-btn" type="button">Close</button>
+              </div>
+              <div id="modal-inquisition-body" className="modal-scroll" />
+            </div>
+
             <div id="modal-waypoint" className="world-modal" role="dialog" aria-label="Astral Waypoint Network">
               <div className="modal-header">
                 <span className="modal-title">Astral Waypoint Obelisks</span>
@@ -869,13 +877,13 @@ export default function App() {
             <path d="M18 24 L46 24 L42 30 L22 30 Z" fill="#c99b42" stroke="#1d1814" strokeWidth="1.5" />
             <circle cx="32" cy="27" r="4" fill="#38bdf8" stroke="#fff" strokeWidth="1" />
           </svg>
-          <h1 className="crest-title">Aetherglen Chronicles</h1>
+          <h1 className="crest-title">Masters of Kolgarth</h1>
           <p className="crest-sub">
             Gather, forge, tame familiars, command a tactical squad, and challenge the Crimson Sovereign in a chibi anime fantasy realm.
           </p>
           <div style={{ display: 'flex', gap: '10px', justifyContent: 'center', flexWrap: 'wrap' }}>
             <button id="btn-start-game" className="cta-primary" data-start="true" type="button">
-              Enter Aetherglen
+              Begin Your Adventure
             </button>
           </div>
           <div className="controls-hint">

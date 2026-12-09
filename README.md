@@ -1,10 +1,99 @@
-# Aetherglen Chronicles
+# Masters of Kolgarth
 
 A browser-based fantasy RPG with an Android wrapper powered by Capacitor.
+The game's world is called Aetherglen. Existing save keys and the Android app ID
+retain their original names for compatibility.
+
+## Play and preserve progress
+
+Play at https://abac-learning.github.io/Aether-Chronicals/. Each person plays
+their own single-player adventure; multiplayer and player-to-player trading are
+not yet available. The website needs an internet connection to load the game.
+
+Saves stay in the browser on that device, not in GitHub or an online account.
+Use **Save > Download Backup** regularly, and **Save > Restore from File** to
+recover or move a save. Keep each person's backup separate. Using another
+browser, device, or website address opens a separate save; clearing browser
+data can delete it. Updating the existing website does not intentionally reset
+its saves.
+
+The local server prototype and the unfinished Inquisition work remain in this
+repository for future development. Do not expose the prototype to the internet.
 
 ## Web Development
 
 Requires Node.js 24 or newer.
+
+The game currently runs offline. Multiplayer and Google sign-in are not available in
+the game yet. The local-only server under `server` is a development prototype,
+not a playable server; do not expose or port-forward it to the internet.
+
+For account-service development, run `npm run test:server`. After setting
+`GOOGLE_CLIENT_ID` to a Google OAuth client ID, `npm run server:local` starts the
+service on `127.0.0.1:8787` (override the port with `AETHER_ACCOUNT_PORT`).
+Browser access is intentionally disabled until the client integration is ready.
+`npm run server:invite -- 24` creates a one-time invite that expires in 24 hours;
+the number of hours is required. Treat the printed invite like a password.
+
+Accounts are stored separately from offline saves in `server-data/accounts.sqlite`
+(or the path in `AETHER_ACCOUNT_DB`); use the same path for the service and invite
+command. Keep the database private and backed up, and stop the service before copying
+it. Neither the database nor invite codes belong in the repository.
+The prototype creates a separate starting character, inventory and bank for each
+account. Its local test API supports server-controlled walking, nearby-player
+snapshots, transactional deposits and withdrawals while near a bank,
+server-timed gathering of shared resource nodes, and mutually confirmed direct
+trades between nearby players. The local API exposes `/skills`, `/resources`,
+`/gather`, `/gather/start` and `/gather/stop` for prototype testing. Gathering
+requires the correct level, tool, inventory space and proximity; it continues
+until stopped, interrupted or depleted. It currently uses the default Human
+bonuses. `/enemies` exposes nearby shared mainland enemy state for local testing.
+The combat storage foundation records hit XP and one loot roll for the highest
+damage contributor (ties go to the first contributor). The local `/combat/rewards`
+and `/combat/collect` endpoints reserve item drops for that player, who must be
+near the drop to collect them. Uncollected items remain saved, including when a
+bag is full; pet drops remain reserved until online pet collection is implemented.
+Trade offers expire
+after 10 minutes of inactivity; a server restart cancels pending offers without
+moving any items.
+It saves changed positions at least once per second while moving and on disconnect
+or normal shutdown; a crash can lose recent movement. Inventory and bank transfers
+are saved transactionally. Gathering rewards, skill XP and shared resource depletion
+are also saved atomically. Active gathering actions stop on disconnect or server
+restart; already saved rewards and depletion persist. The prototype does not yet
+connect to the game client or support actual combat: attack validation, enemy AI,
+player health, and online pet collection are still needed. The stored enemy
+state is currently stationary and does not include Aether raider groups. It does
+not coordinate multiple servers. Run
+only one prototype instance against a database. Future Inquisition item definitions
+must set `tradable: false`; Crystal Coins remain transferable between players.
+Its movement updates do not change the game's 0.45-second gameplay tick.
+
+Inquisition has an early offline starter slice at the Haven Bounty Guild, northeast
+of Haven Square. Speak to Broker Vesper for an introduction, Inquisition contracts,
+or the original bounty board. The Starter Guide includes an optional introduction:
+meet Vesper, complete any Inquisition contract, and claim its reward. Choose one
+of six contracts, defeat its targets, and return to claim Broker Marks and
+Inquisition XP. Infected creatures roam east of Haven; their matching contract
+binds your equipped weapon, and the broker can rebind a replacement. They drop
+Crystal Coins and Black Tar. The original bounty board remains accessible from
+the broker. A reroll is restored by completing a contract; skips cost 50 Marks
+and blocks cost 200, subject to a six-task minimum. Vesper's Broker Shop sells
+base gear at Inquisition levels 25, 50, 75 and 100. Smelt one Black Tar into one
+Black Titanium at a furnace, then use an anvil and three Titanium to trim a piece
+at the corresponding Smithing level. Each trimmed helm, chest, legs or weapon
+adds 2% to equipment accuracy, power and armor; all four give 10%. Trimming also
+uses the game's existing handcrafted gear bonuses. The equipment panel shows set
+progress, and forging can reuse an inventory slot freed by its ingredients.
+The shop also offers seven milestone uniques with passive bonuses, including
+Lv.100 boots that restore 1% maximum HP every five game ticks. Unique helmets
+and weapons count toward the Black Titanium set. Prices, crafting costs and
+other passive bonuses are provisional. Permanent shop upgrades add block slots,
+Mark gain and streak rewards; skipping or blocking an active contract breaks
+the streak. Broker Marks, Black Tar, Black Titanium and Inquisition gear are
+untradable. Higher brokers, bosses, expanded bags and teleport upgrades are not
+yet implemented. Inquisition does not yet count
+toward New Game+ mastery requirements while the skill is incomplete.
 
 ### Easiest launch
 
@@ -18,6 +107,10 @@ To stop the game, close the terminal window or press `Ctrl+C` in it.
 ### Player houses and outfits
 
 Visit the house sign in Haven Capital, Eastbridge Market, Southwatch Causeway, Duskwatch Outpost, Frostveil Hold, Reedhaven Camp, or Emberforge Bastion. A house costs 100,000 Crystal Coins from your bag and bank. You can own one at a time; buying another replaces it without a refund. Houses and unlocked outfits carry over to New Game+.
+
+The character customizer offers Corsair and Moonlit clothing styles. Their open necklines and bare shoulders appear on female characters without chest armor; equipped leg armor covers the lower outfit. These styles are cosmetic and do not change equipment stats.
+
+The customizer also offers Classic, Round, Heart, and Square face shapes for the hero and companions.
 
 Enter your house to walk between the wardrobe, bank, Gambit Shop, waypoint, salon mirror, cooking hearth, Shrine of Devotion, and pet daycare. The house waypoint also appears as a destination in the waypoint network.
 

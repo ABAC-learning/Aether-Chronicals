@@ -72,6 +72,7 @@ import {
   MIN_CAMERA_ZOOM,
   normalizeCombatStance,
   pickNextWeather,
+  recordInquisitionTutorialEvent,
   resolveSmoothStep,
   revealFogCircle,
   rollMonsterLoot,
@@ -93,8 +94,10 @@ import {
   cancelMarketOrder,
   collectMarketOrder,
   createInitialMarketplace,
+  ensureMarketItem,
   getMarketPriceChangePct,
   MARKET_CATALOG_IDS,
+  migrateMarketplaceState,
   postBuyOrder,
   postSellOrder,
   tickMarketplacePrices,
@@ -107,6 +110,7 @@ import {
   GAMBIT_CONDITIONS,
 } from './gambits';
 import { APPEARANCE_PALETTES, BOUNTIES_DEF, ITEMS_DEF, MONSTERS_DEF, PETS_DEF, RACES_DEF, RECIPES_DEF, SKILLS_DEF, SQUAD_CLASSES, WAYPOINTS_DEF } from './data';
+import { isPlayerTradable } from './itemTrade';
 import { equipOutfit, getOutfitVisuals, HOUSES, HOUSE_INTERIOR, HOUSE_PRICE, OUTFITS, purchaseHouse } from './housing';
 import {
   MAX_THUG_GROUP_SIZE,
@@ -278,6 +282,33 @@ test('Default save and migration preserve required fields, 6-char roster (1 Hero
   assert.ok(migrated.unlockedGambits && migrated.unlockedGambits.includes('foe_leader_target'));
 });
 
+test('New clothing styles survive saving and migration for the hero and companions', () => {
+  const save = createDefaultSave();
+  save.playerAppearance.outfitStyle = 'corsair';
+  save.squad[0].appearance.outfitStyle = 'moonlit';
+
+  const migrated = migrateSaveData(JSON.parse(JSON.stringify(save)));
+  assert.equal(migrated.playerAppearance.outfitStyle, 'corsair');
+  assert.equal(migrated.squad[0].appearance.outfitStyle, 'moonlit');
+  assert.equal(migrateSaveData({}).playerAppearance.outfitStyle, 'adventurer');
+});
+
+test('Face shapes persist for the hero and companions while older saves use the classic shape', () => {
+  const save = createDefaultSave();
+  save.playerAppearance.faceShape = 'heart';
+  save.squad[0].appearance.faceShape = 'square';
+  const migrated = migrateSaveData(JSON.parse(JSON.stringify(save)));
+  assert.equal(migrated.playerAppearance.faceShape, 'heart');
+  assert.equal(migrated.squad[0].appearance.faceShape, 'square');
+  const oldSave = JSON.parse(JSON.stringify(save));
+  delete oldSave.playerAppearance.faceShape;
+  delete oldSave.squad[0].appearance.faceShape;
+  const legacy = migrateSaveData(oldSave);
+  assert.equal(legacy.playerAppearance.faceShape, 'classic');
+  assert.equal(legacy.squad[0].appearance.faceShape, 'classic');
+  assert.equal(createDefaultAppearance({ bodyType: 'female' }).faceShape, 'classic');
+});
+
 test('Save migration preserves an expanded bank for the all-items cheat', () => {
   const save = createDefaultSave();
   save.bank[0] = { id: 'aether_shard', qty: 250_000 };
@@ -349,6 +380,27 @@ test('Crystal Coin bank stacks hold up to two billion and split overflow', () =>
   fullBank[0] = { id: 'coins', qty: MAX_BANK_COIN_STACK_QTY - 1 };
   assert.equal(addToBankSlots(fullBank, 'coins', 2), 1);
   assert.equal(fullBank[0].qty, MAX_BANK_COIN_STACK_QTY);
+});
+
+test('Inquisition materials stack in the bank and cannot be traded or listed', () => {
+  const ids = ['broker_marks', 'black_tar', 'black_titanium'];
+  const save = createDefaultSave();
+  const market = createInitialMarketplace(1000);
+  for (const id of ids) {
+    assert.equal(ITEMS_DEF[id].stack, true);
+    assert.equal(isPlayerTradable(id), false);
+    assert.equal(market.items[id], undefined);
+    assert.equal(ensureMarketItem(market, id), null);
+    assert.equal(postBuyOrder(market, id, 1, 1, 1000).ok, false);
+    assert.equal(postSellOrder(market, id, 1, 1, 1).ok, false);
+    assert.equal(addToBankSlots(save.bank, id, 100_001), 100_001);
+  }
+  const migrated = migrateSaveData(save);
+  for (const id of ids) {
+    assert.deepEqual(migrated.bank.filter((slot) => slot?.id === id).map((slot) => slot?.qty), [100_000, 1]);
+    assert.ok(getBankTabSlots(migrated.bank, 'all').some(({ slot }) => slot?.id === id));
+  }
+  assert.equal(isPlayerTradable('coins'), true);
 });
 
 test('Save migration preserves large coin stacks and splits those above the coin limit', () => {
@@ -1444,6 +1496,10 @@ test('createTownNpcs populates Haven, Hamlets & Outposts with valid gear, verifi
     (brogda.stationActions || []).map((a) => a.id),
     ['furnace', 'anvil'],
   );
+  const vesper = npcs.find((npc) => npc.name === 'Broker Vesper');
+  assert.ok(vesper && vesper.interactive && vesper.regionId === 'haven');
+  assert.deepEqual(vesper.stationActions?.map((action) => action.id), ['inquisition', 'bounty']);
+  assert.ok(Math.hypot(vesper.homeX - 66, vesper.homeY - 445) <= 3, 'Vesper should stand beside the Haven board');
   assert.ok(races.size >= 5, `Expected multi-race townfolk, got ${races.size} races`);
   assert.ok(regions.has('haven'), 'Haven Capital must have bustling NPCs');
   assert.ok(regions.size >= 6, `Expected NPCs across Haven, Hamlets, and Outposts, got ${regions.size} regions`);
@@ -1592,8 +1648,8 @@ test('stepWildlifeEntity animates airborne butterflies/songbirds and makes groun
   assert.ok(endDist > startDist + 0.5, 'Spooked deer should dart away from the player');
 });
 
-test('All 14 skills have valid shaded SVG icons and sorted Skill Unlock Guide entries with verified craft ingredients', () => {
-  assert.equal(SKILLS_DEF.length, 14);
+test('All skills have valid shaded SVG icons and sorted Skill Unlock Guide entries with verified craft ingredients', () => {
+  assert.equal(SKILLS_DEF.length, 15);
   for (const sk of SKILLS_DEF) {
     const svg = getSkillSvg(sk.id, 18);
     assert.ok(svg.startsWith('<svg viewBox="0 0 32 32"'), `Skill '${sk.id}' must return 32x32 SVG`);
@@ -1715,7 +1771,33 @@ test('Aetherglen Marketplace supports instant trades, limit order escrow, price 
   assert.ok(filledCount >= 1 || limSell.order!.filledQty > 0, 'Near-market limit sell order should match during price ticks');
 });
 
-test('Level-Up Banner tiers/unlocks and thorough 7-step FTUE Starter Guide enforce logical dependency order', () => {
+test('untradable items cannot be listed or matched, and old escrow can still be recovered', () => {
+  const id = 'test_untradable_contract_item';
+  ITEMS_DEF[id] = { ...ITEMS_DEF.shrimp };
+  MARKET_CATALOG_IDS.push(id);
+  try {
+    const market = createInitialMarketplace(1000);
+    const oldOrder = postSellOrder(market, id, 2, 100_000, 4, 2000);
+    assert.ok(oldOrder.ok && oldOrder.order);
+    ITEMS_DEF[id].tradable = false;
+    assert.equal(createInitialMarketplace(1000).items[id], undefined);
+    assert.equal(ensureMarketItem(market, id), null);
+    assert.equal(postBuyOrder(market, id, 1, 100, 1000).ok, false);
+    assert.equal(postSellOrder(market, id, 1, 1, 1).ok, false);
+    tickMarketplacePrices(market, () => 0.5);
+    assert.equal(oldOrder.order.filledQty, 0);
+    const migrated = migrateMarketplaceState(market, 3000);
+    assert.equal(migrated.items[id], undefined);
+    const refund = cancelMarketOrder(migrated, oldOrder.order.id);
+    assert.equal(refund.refundItems, 2);
+    assert.equal(refund.itemId, id);
+  } finally {
+    MARKET_CATALOG_IDS.pop();
+    delete ITEMS_DEF[id];
+  }
+});
+
+test('Level-Up Banner tiers/unlocks and the Starter Guide enforce logical dependency order', () => {
   assert.equal(getLevelUpMilestoneTier(2), 'standard');
   assert.equal(getLevelUpMilestoneTier(10), 'milestone');
   assert.equal(getLevelUpMilestoneTier(50), 'grand');
@@ -1726,17 +1808,16 @@ test('Level-Up Banner tiers/unlocks and thorough 7-step FTUE Starter Guide enfor
   const cook15 = getLevelUpUnlocksSummary('cooking', 15);
   assert.ok(cook15.length > 10);
 
-  assert.equal(TUTORIAL_STEPS.length, 7);
+  assert.equal(TUTORIAL_STEPS.length, 8);
   assert.deepEqual(
     TUTORIAL_STEPS.map((s) => s.id),
-    ['movement_camera', 'forge_hatchet', 'chop_tree', 'catch_fish', 'fire_and_cook', 'gear_check', 'combat_basics'],
+    ['movement_camera', 'forge_hatchet', 'chop_tree', 'catch_fish', 'fire_and_cook', 'gear_check', 'combat_basics', 'inquisition_intro'],
   );
   for (const step of TUTORIAL_STEPS) {
     assert.ok(
       step.title.length > 0 &&
         step.instruction.length > 0 &&
-        typeof step.pointerTargetSelector === 'string' &&
-        step.pointerTargetSelector.length > 0,
+        (step.id === 'inquisition_intro' || (typeof step.pointerTargetSelector === 'string' && step.pointerTargetSelector.length > 0)),
     );
   }
   const tut = createDefaultTutorialState();
@@ -1751,6 +1832,39 @@ test('Level-Up Banner tiers/unlocks and thorough 7-step FTUE Starter Guide enfor
   assert.equal(freshSave.inventory.some((s) => s && s.id === 'raw_shrimp'), false, 'Raw River Minnow must be caught during Step 4');
   assert.equal(freshSave.bankPlaceholders, true);
   assert.ok(freshSave.marketplace && Object.keys(freshSave.marketplace.items).length >= 50);
+});
+
+test('Inquisition introduction remembers broker and contract progress in either order without reopening old guides', () => {
+  for (const events of [
+    ['meet_inquisition_broker', 'claim_inquisition_contract'],
+    ['claim_inquisition_contract', 'meet_inquisition_broker'],
+  ] as const) {
+    const save = createDefaultSave();
+    save.tutorial!.stepIndex = 3;
+    assert.equal(recordInquisitionTutorialEvent(save.tutorial!, events[0]), false);
+    const loaded = migrateSaveData(JSON.parse(JSON.stringify(save)));
+    assert.equal(recordInquisitionTutorialEvent(loaded.tutorial!, events[1]), true);
+    assert.equal(loaded.tutorial!.stepIndex, 3, 'Early progress must not skip the current step');
+  }
+  for (const state of [
+    { active: false, completed: true, dismissed: false },
+    { active: false, completed: false, dismissed: true },
+  ]) {
+    const save = createDefaultSave();
+    Object.assign(save.tutorial!, state, { stepIndex: 6 });
+    const loaded = migrateSaveData(JSON.parse(JSON.stringify(save)));
+    assert.equal(recordInquisitionTutorialEvent(loaded.tutorial!, 'meet_inquisition_broker'), false);
+    assert.equal(recordInquisitionTutorialEvent(loaded.tutorial!, 'claim_inquisition_contract'), false);
+    assert.deepEqual(loaded.tutorial!.subFlags, {});
+    assert.equal(loaded.tutorial!.stepIndex, 6);
+    assert.equal(loaded.tutorial!.completed, state.completed);
+    assert.equal(loaded.tutorial!.dismissed, state.dismissed);
+  }
+  const oldFinalStep = createDefaultSave();
+  oldFinalStep.tutorial!.stepIndex = 6;
+  const loaded = migrateSaveData(JSON.parse(JSON.stringify(oldFinalStep)));
+  assert.equal(TUTORIAL_STEPS[loaded.tutorial!.stepIndex].id, 'combat_basics');
+  assert.equal(TUTORIAL_STEPS[loaded.tutorial!.stepIndex + 1].id, 'inquisition_intro');
 });
 
 test('Rare Cosmetic Tokens have valid medallion SVGs and use the independent cosmetic roll', () => {

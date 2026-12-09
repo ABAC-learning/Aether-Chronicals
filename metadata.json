@@ -1,5 +1,5 @@
 {
-  "name": "Aetherglen Chronicles",
+  "name": "Masters of Kolgarth",
   "description": "A retro tile-based fantasy RPG powered by a WebGL2 instanced rendering engine with layered facial mesh topology, aligned UV atlases, and mipmapping.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]

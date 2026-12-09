@@ -684,7 +684,16 @@ export class WebGLWorldRenderer {
     if (!def) return null;
     const worldSz = def.isBoss ? 196 : def.isMiniBoss ? 148 : Math.max(66, Math.round(def.size * 4.5));
     const frames: AlignedUVRect[] = ([0, 1, 2, 3] as const).map((f) =>
-      this.allocMobCell((g) => drawMonsterModel(g, def, f), MONSTER_CELL_INNER, MONSTER_CELL_INNER),
+      this.allocMobCell((g, w, h) => {
+        drawMonsterModel(g, def.spriteBaseId ? { ...def, id: def.spriteBaseId } : def, f);
+        if (def.spriteBaseId) {
+          g.save();
+          g.globalCompositeOperation = 'source-atop';
+          g.fillStyle = 'rgba(126, 34, 206, 0.38)';
+          g.fillRect(0, 0, w, h);
+          g.restore();
+        }
+      }, MONSTER_CELL_INNER, MONSTER_CELL_INNER),
     );
     const entry = { frames, worldSz };
     this.monsterUvs.set(typeId, entry);
@@ -785,6 +794,7 @@ export class WebGLWorldRenderer {
       b: app.bodyType,
       s: app.skin,
       ear: app.earStyle,
+      face: app.faceShape,
       n: app.noseStyle,
       ls: app.lipStyle,
       lc: app.lipColor,

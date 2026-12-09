@@ -202,6 +202,7 @@ export function renderCharacterLayerSet(
   const outfitStroke = mixHex(outfitBase, '#100c22', 0.72);
   const outfitTrim = ch ? ch.trim || '#facc15' : app.outfitStyle === 'noble' ? '#facc15' : app.outfitStyle === 'mystic' ? '#c084fc' : '#d6b37c';
   const outfitStyle = app.outfitStyle || 'adventurer';
+  const isOpenOutfit = isFemale && !ch && (outfitStyle === 'corsair' || outfitStyle === 'moonlit');
 
   const isArmorPlate = Boolean(ch && ch.style === 'melee');
   const isRobeOrDress =
@@ -449,7 +450,8 @@ export function renderCharacterLayerSet(
     b.translate(-lxTop, -(legTopY + 1.5));
 
     // Upper thigh (pants or skin beneath tunic/skirt)
-    const showBareThigh = isFemale && isRobeOrDress && !lg && outfitStyle !== 'mystic';
+    const showBareThigh = isFemale && !lg &&
+      ((isRobeOrDress && outfitStyle !== 'mystic') || isOpenOutfit);
     drawRoundedLimb(
       b,
       lxTop,
@@ -542,7 +544,28 @@ export function renderCharacterLayerSet(
   });
 
   // Layered Skirt / Tassets / Tailored Surcoat Tails over hips
-  if (isRobeOrDress) {
+  if (isOpenOutfit && !lg) {
+    const hem = outfitStyle === 'moonlit' ? 39.4 : 37.2;
+    fillShadedShape(
+      b,
+      () => {
+        b.moveTo(cx - hipHalfW * 0.9, 32.5);
+        b.lineTo(cx - hipHalfW, hem);
+        b.quadraticCurveTo(cx - 2.2, hem + 0.7, cx, hem - 0.4);
+        b.quadraticCurveTo(cx + 2.2, hem + 0.7, cx + hipHalfW, hem);
+        b.lineTo(cx + hipHalfW * 0.9, 32.5);
+        b.closePath();
+      },
+      outfitBase, outfitHi, outfitShade, outfitStroke,
+      cx - hipHalfW, 32.5, cx + hipHalfW, hem + 1, 0.8,
+    );
+    b.strokeStyle = outfitTrim;
+    b.lineWidth = 0.65;
+    b.beginPath();
+    b.moveTo(cx - hipHalfW + 0.5, hem - 0.5);
+    b.quadraticCurveTo(cx, hem + 0.5, cx + hipHalfW - 0.5, hem - 0.5);
+    b.stroke();
+  } else if (isRobeOrDress) {
     const skirtBot = outfitStyle === 'mystic' ? 50.5 : isFemale ? 44.5 : 46.5;
     const skirtFlare = hipHalfW + (outfitStyle === 'mystic' ? 3.2 : 2.0);
     fillShadedShape(
@@ -849,6 +872,41 @@ export function renderCharacterLayerSet(
     });
   }
 
+  if (isOpenOutfit) {
+    const neckline = outfitStyle === 'moonlit' ? 26.9 : 26.1;
+    fillShadedShape(
+      b,
+      () => {
+        b.moveTo(cx - 3.2, 21.5);
+        b.quadraticCurveTo(cx - 3.1, 23.8, cx, neckline);
+        b.quadraticCurveTo(cx + 3.1, 23.8, cx + 3.2, 21.5);
+        b.quadraticCurveTo(cx, 22.5, cx - 3.2, 21.5);
+        b.closePath();
+      },
+      skinCol, skinHi, skinShade, skinShade,
+      cx - 3.2, 21.5, cx + 3.2, neckline, 0.35,
+    );
+    b.strokeStyle = outfitTrim;
+    b.lineWidth = 0.75;
+    b.beginPath();
+    b.moveTo(cx - 3.2, 21.5);
+    b.quadraticCurveTo(cx - 3.1, 23.8, cx, neckline);
+    b.quadraticCurveTo(cx + 3.1, 23.8, cx + 3.2, 21.5);
+    b.stroke();
+    b.strokeStyle = mixHex(skinShade, skinCol, 0.45);
+    b.lineWidth = 0.4;
+    b.beginPath();
+    b.moveTo(cx, neckline - 1.5);
+    b.quadraticCurveTo(cx - 0.25, neckline - 0.7, cx, neckline - 0.2);
+    b.stroke();
+    if (outfitStyle === 'moonlit') {
+      b.fillStyle = '#d8b4fe';
+      b.beginPath();
+      b.arc(cx, neckline + 0.8, 0.65, 0, Math.PI * 2);
+      b.fill();
+    }
+  }
+
   // Embossed Leather Belt with Side Pouch & Brass Buckle
   fillShadedShape(
     b,
@@ -919,10 +977,10 @@ export function renderCharacterLayerSet(
   // =========================================================================
   // 5. SCULPTED ARMS, SLEEVE CUFFS, GLOVES & HANDS
   // =========================================================================
-  const sleeveCol = ch ? outfitBase : outfitStyle === 'adventurer' ? linenCol : outfitBase;
-  const sleeveHi = ch ? outfitHi : outfitStyle === 'adventurer' ? '#ffffff' : outfitHi;
-  const sleeveShade = ch ? outfitShade : outfitStyle === 'adventurer' ? linenShade : outfitShade;
-  const sleeveStroke = ch ? outfitStroke : outfitStroke;
+  const sleeveCol = isOpenOutfit ? skinCol : ch ? outfitBase : outfitStyle === 'adventurer' ? linenCol : outfitBase;
+  const sleeveHi = isOpenOutfit ? skinHi : ch ? outfitHi : outfitStyle === 'adventurer' ? '#ffffff' : outfitHi;
+  const sleeveShade = isOpenOutfit ? skinShade : ch ? outfitShade : outfitStyle === 'adventurer' ? linenShade : outfitShade;
+  const sleeveStroke = isOpenOutfit ? skinDeep : outfitStroke;
   const handCol = gl ? gl.color : skinCol;
   const handHi = gl ? mixHex(gl.color, '#ffffff', 0.3) : skinHi;
   const handShade = gl ? mixHex(gl.color, '#161128', 0.4) : skinShade;
@@ -1135,7 +1193,16 @@ export function renderCharacterLayerSet(
   headGrad.addColorStop(1, skinShade);
   b.fillStyle = headGrad;
   b.beginPath();
-  if (isFemale) {
+  if (app.faceShape !== 'classic' && app.faceShape) {
+    const jaw = app.faceShape === 'round' ? 0.91 : app.faceShape === 'heart' ? 0.68 : 0.94;
+    const chin = app.faceShape === 'round' ? 3.3 : app.faceShape === 'heart' ? 1.35 : 3.45;
+    const chinY = headCy + headRy * (app.faceShape === 'round' ? 0.91 : 0.98);
+    b.moveTo(cx, headCy - headRy);
+    b.bezierCurveTo(cx + headRx * 1.05, headCy - headRy, cx + headRx * 1.04, headCy + 0.6, cx + headRx * jaw, headCy + headRy * 0.58);
+    b.quadraticCurveTo(cx + chin, chinY, cx, chinY);
+    b.quadraticCurveTo(cx - chin, chinY, cx - headRx * jaw, headCy + headRy * 0.58);
+    b.bezierCurveTo(cx - headRx * 1.04, headCy + 0.6, cx - headRx * 1.05, headCy - headRy, cx, headCy - headRy);
+  } else if (isFemale) {
     // Graceful heart/oval jawline
     b.moveTo(cx, headCy - headRy);
     b.bezierCurveTo(cx + headRx * 1.05, headCy - headRy, cx + headRx * 1.04, headCy + 0.6, cx + headRx * 0.72, headCy + headRy * 0.58);
@@ -1178,13 +1245,13 @@ export function renderCharacterLayerSet(
   const eyeIrisDark = mixHex(eyeIris, '#0b0818', 0.45);
   const eyeIrisLight = mixHex(eyeIris, '#ffffff', 0.45);
   const lipBase = app.lipColor || '#c97b74';
-  const lipUpper = mixHex(lipBase, '#2b0d1a', 0.22);
-  const lipLower = mixHex(lipBase, '#ffffff', 0.14);
-  const lipStroke = mixHex(lipBase, '#1e0a14', 0.52);
+  const lipUpper = mixHex(lipBase, skinShade, 0.24);
+  const lipLower = mixHex(lipBase, skinHi, 0.28);
+  const lipStroke = mixHex(lipBase, skinDeep, 0.4);
 
   // Soft cheek blush / racial cheek markings
   [-3.45, 3.45].forEach((ox) => {
-    const blushCol = isVampire ? 'rgba(159, 18, 57, 0.14)' : isOrc ? 'rgba(42, 74, 38, 0.22)' : 'rgba(244, 114, 152, 0.26)';
+    const blushCol = isVampire ? 'rgba(159, 18, 57, 0.10)' : isOrc ? 'rgba(42, 74, 38, 0.16)' : 'rgba(244, 114, 152, 0.14)';
     const bg = f.createRadialGradient(fcx + ox, eyeY + 2.0, 0.1, fcx + ox, eyeY + 2.0, 1.75);
     bg.addColorStop(0, blushCol);
     bg.addColorStop(1, 'rgba(0,0,0,0)');
@@ -1206,8 +1273,8 @@ export function renderCharacterLayerSet(
   // Expressive High-Detail Eyes & Sculpted Eyebrows
   [-1, 1].forEach((dir) => {
     const ex = fcx + dir * 2.55;
-    const eyeRx = isFemale ? 1.55 : 1.42;
-    const eyeRy = isFemale ? 1.25 : 1.05;
+    const eyeRx = isFemale ? 1.62 : 1.42;
+    const eyeRy = isFemale ? 1.16 : 1.05;
 
     // Eyebrow
     f.strokeStyle = mixHex(hairBase, '#140c24', 0.35);
@@ -1220,8 +1287,8 @@ export function renderCharacterLayerSet(
       f.moveTo(ex - dir * 1.35, browY - 0.1);
       f.quadraticCurveTo(ex, browY - 0.95, ex + dir * 1.55, browY - 0.15);
     } else if (expr === 'hurt') {
-      f.moveTo(ex - dir * 1.35, browY - 0.6);
-      f.quadraticCurveTo(ex, browY - 0.25, ex + dir * 1.55, browY + 0.45);
+      f.moveTo(ex - dir * 1.35, browY - 0.25);
+      f.quadraticCurveTo(ex, browY - 0.45, ex + dir * 1.5, browY + 0.2);
     } else {
       f.moveTo(ex - dir * 1.35, browY + 0.1);
       f.quadraticCurveTo(ex + dir * 0.2, browY - 0.65, ex + dir * 1.6, browY + 0.05);
@@ -1253,17 +1320,23 @@ export function renderCharacterLayerSet(
       f.stroke();
     } else if (expr === 'hurt') {
       f.strokeStyle = '#181128';
-      f.lineWidth = 0.72;
+      f.lineWidth = 0.62;
       f.beginPath();
-      f.moveTo(ex - dir * 1.2, eyeY - 0.65);
-      f.lineTo(ex + dir * 0.9, eyeY);
-      f.lineTo(ex - dir * 1.2, eyeY + 0.65);
+      f.moveTo(ex - eyeRx * 0.9, eyeY);
+      f.quadraticCurveTo(ex, eyeY + 0.5, ex + eyeRx * 0.9, eyeY);
       f.stroke();
     } else {
       // Full high-detail eye: sclera + upper lid shadow + gradient iris + pupil + dual catchlights + lash line
       f.save();
       f.beginPath();
-      f.ellipse(ex, eyeY, eyeRx, eyeRy, 0, 0, Math.PI * 2);
+      if (isFemale) {
+        f.moveTo(ex - eyeRx, eyeY);
+        f.quadraticCurveTo(ex, eyeY - eyeRy * 1.6, ex + eyeRx, eyeY);
+        f.quadraticCurveTo(ex, eyeY + eyeRy * 1.3, ex - eyeRx, eyeY);
+        f.closePath();
+      } else {
+        f.ellipse(ex, eyeY, eyeRx, eyeRy, 0, 0, Math.PI * 2);
+      }
       f.fillStyle = isVampire ? '#faf5f7' : '#ffffff';
       f.fill();
       f.clip();
@@ -1303,11 +1376,18 @@ export function renderCharacterLayerSet(
 
       // Sculpted Upper Lash Line with outer wing
       f.strokeStyle = '#140e24';
-      f.lineWidth = isFemale ? 0.74 : 0.62;
+      f.lineWidth = isFemale ? 0.58 : 0.62;
       f.beginPath();
       f.moveTo(ex - dir * (eyeRx + 0.1), eyeY + 0.12);
       f.quadraticCurveTo(ex, eyeY - eyeRy - 0.18, ex + dir * (eyeRx + (isFemale ? 0.45 : 0.15)), eyeY - (isFemale ? 0.22 : 0.02));
       f.stroke();
+      if (isFemale) {
+        f.lineWidth = 0.4;
+        f.beginPath();
+        f.moveTo(ex + dir * eyeRx * 0.7, eyeY - 0.55);
+        f.lineTo(ex + dir * (eyeRx + 0.15), eyeY - 0.9);
+        f.stroke();
+      }
 
       // Soft lower lid line
       f.strokeStyle = mixHex(skinShade, '#1a112b', 0.45);
@@ -1417,36 +1497,29 @@ export function renderCharacterLayerSet(
   // CUSTOMIZABLE LIPS (5 styles + custom lipColor + Fangs + Orc Tusks)
   // =========================================================================
   const lipStyle = app.lipStyle || 'natural';
-  const lipW = lipStyle === 'full' ? 2.15 : lipStyle === 'thin' ? 1.6 : lipStyle === 'smirk' ? 2.0 : 1.85;
-  const lipH = lipStyle === 'full' ? 0.92 : lipStyle === 'thin' ? 0.46 : 0.68;
+  const lipW = lipStyle === 'full' ? 1.72 : lipStyle === 'thin' ? 1.32 : lipStyle === 'smirk' ? 1.55 : 1.48;
+  const lipH = lipStyle === 'full' ? 0.60 : lipStyle === 'thin' ? 0.28 : 0.43;
 
   f.save();
   if (expr === 'hurt') {
-    // Open grimace mouth
-    f.fillStyle = '#4c0d1f';
+    f.strokeStyle = lipStroke;
+    f.lineWidth = 0.4;
     f.beginPath();
-    f.ellipse(fcx, mouthY + 0.15, 1.35, 0.85, 0, 0, Math.PI * 2);
-    f.fill();
-    f.strokeStyle = lipBase;
-    f.lineWidth = 0.52;
+    f.moveTo(fcx - lipW * 0.75, mouthY + 0.28);
+    f.quadraticCurveTo(fcx, mouthY - 0.28, fcx + lipW * 0.75, mouthY + 0.28);
     f.stroke();
   } else if (expr === 'happy') {
-    // Warm open smile with upper lip bow & subtle teeth sheen
-    f.fillStyle = '#ffffff';
+    f.strokeStyle = lipStroke;
+    f.lineWidth = 0.32;
     f.beginPath();
-    f.moveTo(fcx - lipW, mouthY - 0.15);
-    f.quadraticCurveTo(fcx, mouthY + 1.35, fcx + lipW, mouthY - 0.15);
-    f.closePath();
-    f.fill();
-    f.strokeStyle = lipUpper;
-    f.lineWidth = 0.55;
+    f.moveTo(fcx - lipW, mouthY - 0.1);
+    f.quadraticCurveTo(fcx, mouthY + 0.85, fcx + lipW, mouthY - 0.1);
     f.stroke();
-    // Lower lip tint
-    f.strokeStyle = lipBase;
-    f.lineWidth = lipH * 0.72;
+    f.strokeStyle = lipLower;
+    f.lineWidth = Math.max(0.18, lipH * 0.45);
     f.beginPath();
-    f.moveTo(fcx - lipW * 0.78, mouthY + 0.55);
-    f.quadraticCurveTo(fcx, mouthY + 1.35, fcx + lipW * 0.78, mouthY + 0.55);
+    f.moveTo(fcx - lipW * 0.55, mouthY + 0.48);
+    f.quadraticCurveTo(fcx, mouthY + 0.7, fcx + lipW * 0.55, mouthY + 0.48);
     f.stroke();
   } else if (expr === 'fierce') {
     // Determined scowl
@@ -1462,14 +1535,14 @@ export function renderCharacterLayerSet(
     f.stroke();
   } else {
     // Neutral / Blink — Detailed Cupid's Bow Upper Lip + Shaded Lower Lip + Gloss
-    const smirkTilt = lipStyle === 'smirk' ? -0.42 : 0;
+    const smirkTilt = lipStyle === 'smirk' ? -0.25 : 0;
     // Upper lip (Cupid's bow)
     f.fillStyle = lipUpper;
     f.beginPath();
     f.moveTo(fcx - lipW, mouthY + 0.05);
-    f.quadraticCurveTo(fcx - lipW * 0.45, mouthY - lipH * 0.82, fcx, mouthY - lipH * 0.35);
-    f.quadraticCurveTo(fcx + lipW * 0.45, mouthY - lipH * 0.82 + smirkTilt * 0.4, fcx + lipW, mouthY + 0.05 + smirkTilt);
-    f.quadraticCurveTo(fcx, mouthY + 0.22, fcx - lipW, mouthY + 0.05);
+    f.quadraticCurveTo(fcx - lipW * 0.45, mouthY - lipH * 0.7, fcx, mouthY - lipH * 0.32);
+    f.quadraticCurveTo(fcx + lipW * 0.45, mouthY - lipH * 0.7 + smirkTilt * 0.4, fcx + lipW, mouthY + 0.05 + smirkTilt);
+    f.quadraticCurveTo(fcx, mouthY + 0.1, fcx - lipW, mouthY + 0.05);
     f.closePath();
     f.fill();
 
@@ -1477,23 +1550,23 @@ export function renderCharacterLayerSet(
     f.fillStyle = lipLower;
     f.beginPath();
     f.moveTo(fcx - lipW * 0.88, mouthY + 0.08);
-    f.quadraticCurveTo(fcx, mouthY + lipH * 1.48, fcx + lipW * 0.88, mouthY + 0.08 + smirkTilt * 0.85);
-    f.quadraticCurveTo(fcx, mouthY + 0.18, fcx - lipW * 0.88, mouthY + 0.08);
+    f.quadraticCurveTo(fcx, mouthY + lipH * 1.3, fcx + lipW * 0.88, mouthY + 0.08 + smirkTilt * 0.85);
+    f.quadraticCurveTo(fcx, mouthY + 0.12, fcx - lipW * 0.88, mouthY + 0.08);
     f.closePath();
     f.fill();
 
     // Mouth parting line
     f.strokeStyle = lipStroke;
-    f.lineWidth = 0.36;
+    f.lineWidth = 0.22;
     f.beginPath();
     f.moveTo(fcx - lipW * 0.95, mouthY + 0.06);
-    f.quadraticCurveTo(fcx, mouthY + 0.24, fcx + lipW * 0.95, mouthY + 0.06 + smirkTilt);
+    f.quadraticCurveTo(fcx, mouthY + 0.17, fcx + lipW * 0.95, mouthY + 0.06 + smirkTilt);
     f.stroke();
 
     // Specular lip gloss dot
-    f.fillStyle = 'rgba(255,255,255,0.48)';
+    f.fillStyle = 'rgba(255,255,255,0.28)';
     f.beginPath();
-    f.ellipse(fcx - 0.35, mouthY + lipH * 0.56, 0.48, 0.18, 0, 0, Math.PI * 2);
+    f.ellipse(fcx - 0.2, mouthY + lipH * 0.45, 0.32, 0.1, 0, 0, Math.PI * 2);
     f.fill();
   }
 

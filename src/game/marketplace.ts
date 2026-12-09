@@ -1,4 +1,5 @@
 import { ITEMS_DEF } from './data';
+import { isPlayerTradable } from './itemTrade';
 import type {
   MarketItemState,
   MarketOrder,
@@ -97,7 +98,7 @@ export function createInitialMarketplace(nowMs = Date.now()): MarketplaceState {
   const items: Record<string, MarketItemState> = {};
   let idx = 0;
   for (const id of MARKET_CATALOG_IDS) {
-    if (!ITEMS_DEF[id]) continue;
+    if (!isPlayerTradable(id)) continue;
     items[id] = buildInitialItemState(id, idx++);
   }
   return {
@@ -115,7 +116,7 @@ export function migrateMarketplaceState(raw: Partial<MarketplaceState> | undefin
   const mergedItems: Record<string, MarketItemState> = { ...fresh.items };
   if (raw.items && typeof raw.items === 'object') {
     for (const [id, st] of Object.entries(raw.items)) {
-      if (ITEMS_DEF[id] && st && typeof st.price === 'number' && Array.isArray(st.history) && st.history.length > 0) {
+      if (isPlayerTradable(id) && st && typeof st.price === 'number' && Array.isArray(st.history) && st.history.length > 0) {
         mergedItems[id] = st;
       }
     }
@@ -130,7 +131,7 @@ export function migrateMarketplaceState(raw: Partial<MarketplaceState> | undefin
 }
 
 export function ensureMarketItem(mkt: MarketplaceState, itemId: string): MarketItemState | null {
-  if (!ITEMS_DEF[itemId]) return null;
+  if (!isPlayerTradable(itemId)) return null;
   if (!mkt.items[itemId]) {
     mkt.items[itemId] = buildInitialItemState(itemId, Object.keys(mkt.items).length + 1);
   }
@@ -340,6 +341,7 @@ export function tickMarketplacePrices(
   nowMs = Date.now(),
 ): { filledOrders: MarketOrder[] } {
   for (const item of Object.values(mkt.items)) {
+    if (!isPlayerTradable(item.itemId)) continue;
     const pull = (item.basePrice - item.price) * 0.14;
     const shock = (rng() - 0.5) * item.basePrice * 0.085;
     const lo = Math.max(2, Math.round(item.basePrice * 0.55));
@@ -358,6 +360,7 @@ export function tickMarketplacePrices(
   const filledOrders: MarketOrder[] = [];
   for (const ord of mkt.orders) {
     if (ord.status !== 'open' && ord.status !== 'partial') continue;
+    if (!isPlayerTradable(ord.itemId)) continue;
     const item = mkt.items[ord.itemId];
     if (!item) continue;
     const remaining = ord.qty - ord.filledQty;

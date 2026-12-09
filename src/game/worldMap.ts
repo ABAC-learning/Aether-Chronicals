@@ -760,7 +760,7 @@ export function populateWorldObjects() {
   addObj({ id: 'furnace_haven', type: 'station', station: 'furnace', label: 'Grand Smelting Furnace', x: 238, y: 246, color: '#f97316' });
   addObj({ id: 'anvil_haven', type: 'station', station: 'anvil', label: 'Master Anvil', x: 242, y: 246, color: '#94a3b8' });
   addObj({ id: 'shop_haven', type: 'station', station: 'shop', label: 'Haven General Store', x: 265, y: 237, color: '#ef4444' });
-  addObj({ id: 'bounty_haven', type: 'station', station: 'bounty', label: 'Capital Bounty Board', x: 274, y: 237, color: '#f59e0b' });
+  addObj({ id: 'bounty_haven', type: 'station', station: 'bounty', label: 'Haven Inquisition Broker & Bounty Board', x: 274, y: 237, color: '#f59e0b' });
   addObj({ id: 'tanning_haven', type: 'station', station: 'tanning', label: 'Leather Tanning Rack', x: 267, y: 246, color: '#d97706' });
   addObj({ id: 'workbench_haven', type: 'station', station: 'workbench', label: 'Artisan Workbench', x: 272, y: 246, color: '#a16207' });
   addObj({ id: 'cooking_haven', type: 'station', station: 'cooking', label: 'Tavern Cooking Hearth', x: 238, y: 266, color: '#ea580c' });
@@ -1135,7 +1135,7 @@ export function populateWorldEnemies() {
   };
   const trashIds = Object.keys(MONSTERS_DEF).filter(id => {
     const d = MONSTERS_DEF[id];
-    return !d.isBoss && !d.isMiniBoss && !id.startsWith('aether_thug');
+    return !d.isBoss && !d.isMiniBoss && !id.startsWith('aether_thug') && !id.startsWith('infected_');
   });
   for (let cy = 0; cy < MAINLAND_SIZE; cy += CELL) {
     for (let cx = 0; cx < MAINLAND_SIZE; cx += CELL) {
@@ -1162,6 +1162,9 @@ export function populateWorldEnemies() {
         spawnCluster(pick, gx, gy, radius, 5 + Math.floor(rand() * 3), 4.5 + L / 40);
       }
     }
+  }
+  for (const id of ['infected_cow', 'infected_goblin', 'infected_crab']) {
+    spawnCluster(id, 90, 435, 18, 6, 3.5);
   }
 }
 
@@ -2032,6 +2035,27 @@ export function createTownNpcs(): TownNpcEntity[] {
       equipment: { chest: 'red_wyrm_body' },
       dialogue: [],
       barks: ['Heat rising off the caldera rim!', 'Drakes circling high above the peaks...'],
+    },
+    {
+      name: 'Broker Vesper',
+      role: 'Inquisition Broker',
+      regionId: 'haven',
+      interactive: true,
+      x: 273,
+      y: 238,
+      patrolRadius: 0,
+      appearance: { race: 'human', bodyType: 'female', hairStyle: 'wavy', hairColor: '#29203d', outfitColor: '#5b21b6', outfitStyle: 'noble' },
+      equipment: { cloak: 'traveler_cloak' },
+      dialogue: [
+        "Welcome to the Inquisition, traveler. Choose a contract, defeat its named targets, then return to claim Broker Marks and Inquisition experience.",
+        "The infected roam east of Haven. Accept their contract while holding a weapon and I'll bind a ward to it; ordinary weapons cannot harm them without the matching ward.",
+        'You may reroll once until you complete a contract. Skips cost 50 Marks; blocks cost 200 and must leave at least six available tasks. The original Bounty Board is still available here.',
+      ],
+      barks: ['Fresh Inquisition contracts are posted!', 'Talk to me to learn about the infected.'],
+      stationActions: [
+        { id: 'inquisition', label: 'View Inquisition Contracts' },
+        { id: 'bounty', label: 'Open Original Bounty Board' },
+      ],
     },
   ];
 

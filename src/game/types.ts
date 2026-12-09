@@ -1,13 +1,15 @@
 import type { GambitSlot, UnitBuffState } from './gambits';
+import type { InquisitionState } from './inquisition';
 
 export type CombatStyle = 'melee' | 'ranged' | 'sorcery';
 export type EquipSlot = 'helm' | 'cloak' | 'amulet' | 'mainhand' | 'chest' | 'offhand' | 'legs' | 'gloves' | 'boots' | 'ring';
 export type FacialExpression = 'neutral' | 'happy' | 'fierce' | 'blink' | 'hurt';
 export type RaceId = 'human' | 'elf' | 'orc' | 'vampire' | 'dwarf' | 'dragonkin';
 export type EarStyle = 'human' | 'elf' | 'high_elf' | 'orc' | 'vampire' | 'fae';
+export type FaceShape = 'classic' | 'round' | 'heart' | 'square';
 export type NoseStyle = 'straight' | 'button' | 'aquiline' | 'broad' | 'upturned';
 export type LipStyle = 'natural' | 'full' | 'thin' | 'smirk' | 'fanged';
-export type OutfitStyle = 'adventurer' | 'noble' | 'ranger' | 'mystic';
+export type OutfitStyle = 'adventurer' | 'noble' | 'ranger' | 'mystic' | 'corsair' | 'moonlit';
 
 export interface RaceDef {
   id: RaceId;
@@ -47,6 +49,10 @@ export interface ItemDef {
   name: string;
   cat: string;
   stack: boolean;
+  tradable?: boolean;
+  inquisitionSetPiece?: boolean;
+  inquisitionBonus?: { acc?: number; pwr?: number; arm?: number };
+  inquisitionRegen?: boolean;
   value: number;
   color: string;
   shape: string;
@@ -117,6 +123,7 @@ export interface MonsterDef {
   color: string;
   accent: string;
   size: number;
+  spriteBaseId?: string;
   isBoss?: boolean;
   isMiniBoss?: boolean;
   isMinion?: boolean;
@@ -134,6 +141,7 @@ export interface CharacterAppearance {
   bodyType: 'male' | 'female';
   skin: string;
   earStyle: EarStyle;
+  faceShape: FaceShape;
   noseStyle: NoseStyle;
   lipStyle: LipStyle;
   lipColor: string;
@@ -251,6 +259,7 @@ export interface SaveData {
   collectionLog: Record<string, number>;
   unlockedWaypoints: string[];
   activeBounty: ActiveBounty | null;
+  inquisition?: InquisitionState;
   completedQuestIds?: string[];
   exploredFog?: string;
   bankPlaceholders?: boolean;
@@ -288,6 +297,8 @@ export interface TutorialState {
     checkedGearOrSkills?: boolean;
     struckDummy?: boolean;
     usedSpecial?: boolean;
+    metInquisitionBroker?: boolean;
+    claimedInquisitionContract?: boolean;
   };
 }
 
