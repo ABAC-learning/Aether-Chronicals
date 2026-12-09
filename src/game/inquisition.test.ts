@@ -21,7 +21,7 @@ import {
   type InquisitionCategory,
   type InquisitionTask,
 } from './inquisition';
-import { addToBankSlots, areAllSkillsMaxed, computeUnitGearBonuses, createDefaultSave, createNewGamePlusSave, migrateSaveData } from './rules';
+import { addToBankSlots, areAllSkillsMaxed, checkCompanionEquipRequirement, checkEquipRequirement, computeUnitGearBonuses, createDefaultSave, createNewGamePlusSave, getBankTabSlots, getSkillUnlockEntries, migrateSaveData } from './rules';
 import { INQUISITION_SHOP_GEAR, INQUISITION_SHOP_UNIQUES, ITEMS_DEF, MONSTERS_DEF, RECIPES_DEF } from './data';
 import { isPlayerTradable } from './itemTrade';
 import { createInitialMarketplace, ensureMarketItem, postBuyOrder, postSellOrder } from './marketplace';
@@ -281,6 +281,41 @@ test('milestone uniques are purchasable, untradable and eligible for the set whe
       assert.equal(computeUnitGearBonuses(equipment).inquisitionSetPieces, 4);
     }
   }
+});
+
+test('Inquisition gear guide levels match hero and companion equip requirements', () => {
+  const entries = getSkillUnlockEntries('inquisition');
+  const companion = { name: 'Test Vanguard', cls: 'vanguard', lockedSkill: 'melee' as const };
+  for (const item of [...INQUISITION_SHOP_GEAR, ...INQUISITION_SHOP_UNIQUES]) {
+    const ids = 'source' in item ? [item.id] : [item.id, `${item.id}_trimmed`];
+    for (const id of ids) {
+      const def = ITEMS_DEF[id];
+      assert.equal(def.inquisitionReqLvl, item.level, id);
+      assert.equal(entries.find((entry) => entry.itemId === id)?.level, item.level, id);
+      const skills = Object.fromEntries(['melee', 'ranged', 'sorcery', 'defence', 'devotion'].map((skill) => [skill, { xp: 0, lvl: 100 }]));
+      skills.inquisition = { xp: 0, lvl: item.level - 1 };
+      assert.equal(checkEquipRequirement(def, skills).skillId, 'inquisition', id);
+      if (!def.style || def.style === 'melee') {
+        assert.equal(checkCompanionEquipRequirement(def, companion, skills).skillId, 'inquisition', id);
+      }
+      skills.inquisition.lvl = item.level;
+      assert.equal(checkEquipRequirement(def, skills).canEquip, true, id);
+      if (!def.style || def.style === 'melee') {
+        assert.equal(checkCompanionEquipRequirement(def, companion, skills).canEquip, true, id);
+      }
+      const combatSkill = def.style || 'defence';
+      skills[combatSkill].lvl = item.level - 1;
+      assert.equal(checkEquipRequirement(def, skills).canEquip, false, id);
+      skills.melee.lvl = item.level - 1;
+      assert.equal(checkCompanionEquipRequirement(def, companion, skills).canEquip, false, id);
+    }
+  }
+  const skills = { melee: { xp: 0, lvl: 100 }, inquisition: { xp: 0, lvl: 1 } };
+  assert.equal(checkEquipRequirement(ITEMS_DEF.iron_scimitar, skills).canEquip, true);
+  skills.inquisition.lvl = 100;
+  assert.equal(checkCompanionEquipRequirement(ITEMS_DEF.inquisition_65_bow, companion, skills).canEquip, false);
+  const bank = [{ id: 'inquisition_25_weapon', qty: 1 }];
+  assert.equal(getBankTabSlots(bank, 'class:vanguard').length, 1);
 });
 
 test('milestone passives improve equipment stats and renewal boots heal exactly every five ticks', () => {

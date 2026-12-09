@@ -1,6 +1,8 @@
 import {
   FANTASY_FIRST_NAMES,
   FANTASY_SURNAMES,
+  INQUISITION_SHOP_GEAR,
+  INQUISITION_SHOP_UNIQUES,
   ITEMS_DEF,
   MAX_SKILL_LEVEL,
   MONSTERS_DEF,
@@ -19,7 +21,7 @@ import {
 } from './gambits';
 import { createInitialMarketplace, migrateMarketplaceState } from './marketplace';
 import { HOUSES, isHouseInterior, OUTFITS } from './housing';
-import { createInquisitionState } from './inquisition';
+import { createInquisitionState, INQUISITION_UPGRADES } from './inquisition';
 import type {
   AlignedUVRect,
   CharacterAppearance,
@@ -210,7 +212,7 @@ export function getUnlockedCompanions(squad: SquadMemberSave[], combatLevel: num
 
 export interface EquipRequirementResult {
   canEquip: boolean;
-  skillId: CombatStyle | 'defence' | 'devotion' | null;
+  skillId: CombatStyle | 'defence' | 'devotion' | 'inquisition' | null;
   skillName: string;
   requiredLevel: number;
   currentLevel: number;
@@ -225,6 +227,19 @@ const COMBAT_SKILL_LABELS: Record<CompanionSkillId, string> = {
   devotion: 'Devotion',
 };
 
+function checkInquisitionEquipRequirement(
+  itemDef: ItemDef,
+  skills: Record<string, { xp: number; lvl: number }>,
+): EquipRequirementResult | null {
+  const requiredLevel = itemDef.inquisitionReqLvl ?? 0;
+  const currentLevel = skills.inquisition?.lvl ?? 1;
+  if (currentLevel >= requiredLevel) return null;
+  return {
+    canEquip: false, skillId: 'inquisition', skillName: 'Inquisition', requiredLevel, currentLevel,
+    reason: `Requires Inquisition Lv.${requiredLevel} (you are Lv.${currentLevel})`,
+  };
+}
+
 /**
  * Combat skill levels (Melee, Ranged, Sorcery, Defence) reflect ONLY
  * equippable gear requirements — they do not directly grant damage or armor.
@@ -234,12 +249,20 @@ export function checkEquipRequirement(
   skills: Record<string, { xp: number; lvl: number }>,
 ): EquipRequirementResult {
   const req = itemDef?.reqLvl ?? 0;
-  if (!itemDef || itemDef.cat !== 'equip' || req <= 1) {
+  if (!itemDef || itemDef.cat !== 'equip') {
     return { canEquip: true, skillId: null, skillName: '', requiredLevel: req, currentLevel: 100 };
+  }
+  if (req <= 1) {
+    return checkInquisitionEquipRequirement(itemDef, skills) ??
+      { canEquip: true, skillId: null, skillName: '', requiredLevel: req, currentLevel: 100 };
   }
   const skillId: CombatStyle | 'defence' = itemDef.style ? itemDef.style : 'defence';
   const currentLevel = skills[skillId]?.lvl ?? 1;
   const canEquip = currentLevel >= req;
+  if (canEquip) {
+    const inquisition = checkInquisitionEquipRequirement(itemDef, skills);
+    if (inquisition) return inquisition;
+  }
   return {
     canEquip,
     skillId,
@@ -315,6 +338,10 @@ export function checkCompanionEquipRequirement(
   const req = itemDef.reqLvl ?? 1;
   const currentLevel = skills[lockedSkill]?.lvl ?? 1;
   const canEquip = req <= 1 || currentLevel >= req;
+  if (canEquip) {
+    const inquisition = checkInquisitionEquipRequirement(itemDef, skills);
+    if (inquisition) return inquisition;
+  }
   return {
     canEquip,
     skillId: lockedSkill,
@@ -2685,6 +2712,39 @@ export function getSkillUnlockEntries(skillId: string): SkillUnlockEntry[] {
       { id: 'inquisition:marks', skillId, level: 1, name: 'Broker Marks', category: 'Rewards', summary: 'Complete contracts to earn untradable Broker Marks.' },
       { id: 'inquisition:tar', skillId, level: 1, name: 'Black Tar', category: 'Rewards', summary: 'Infected creatures drop Black Tar while on task.' },
     );
+    for (const item of INQUISITION_SHOP_GEAR) {
+      for (const trimmed of [false, true]) {
+        const itemId = `${item.id}${trimmed ? '_trimmed' : ''}`;
+        const def = ITEMS_DEF[itemId];
+        const craftInfo = trimmed ? findCraftRecipeForItem(itemId) : null;
+        entries.push({
+          id: `inquisition:equip:${itemId}`, skillId, level: item.level, name: def.name,
+          category: trimmed ? 'Black Titanium Gear' : 'Broker Gear',
+          summary: trimmed ? `Anvil · Smithing Lv.${item.level} · 3 Black Titanium` : `Broker Shop · ${item.price} Marks`,
+          itemId,
+          otherReqs: [`Hero equip: ${def.style ? getSkillName(def.style) : 'Defence'} Lv.${def.reqLvl}`],
+          ...(craftInfo ? { craftHint: {
+            stationLabel: craftInfo.stationLabel, craftSkillId: craftInfo.recipe.skill,
+            craftSkillName: getSkillName(craftInfo.recipe.skill), craftLvl: craftInfo.recipe.lvl,
+            xp: craftInfo.recipe.xp, ingredients: toIngredientList(craftInfo.recipe.req),
+          } } : {}),
+        });
+      }
+    }
+    for (const item of INQUISITION_SHOP_UNIQUES) {
+      const def = ITEMS_DEF[item.id];
+      entries.push({
+        id: `inquisition:equip:${item.id}`, skillId, level: item.level, name: def.name,
+        category: 'Milestone Uniques', summary: `Broker Shop · ${item.price} Marks · ${item.passive}`,
+        itemId: item.id, otherReqs: [`Hero equip: ${def.style ? getSkillName(def.style) : 'Defence'} Lv.${def.reqLvl}`],
+      });
+    }
+    for (const upgrade of INQUISITION_UPGRADES) {
+      entries.push({
+        id: `inquisition:upgrade:${upgrade.id}`, skillId, level: upgrade.level, name: upgrade.name,
+        category: 'Upgrades', summary: `Broker Shop · ${upgrade.price} Marks`, detailText: upgrade.description,
+      });
+    }
   } else if (skillId === 'smithing' || skillId === 'crafting' || skillId === 'cooking' || skillId === 'taming') {
     for (const [station, recipes] of Object.entries(RECIPES_DEF)) {
       const stationLabel = STATION_LABELS[station] || station;
@@ -3031,7 +3091,10 @@ export function getBankTabSlots(
   if (kind === 'class' && SQUAD_CLASSES[id]) {
     const cls = SQUAD_CLASSES[id];
     const member = { name: cls.label, cls: id, lockedSkill: cls.lockedSkill };
-    const skills = { [cls.lockedSkill]: { xp: 0, lvl: MAX_SKILL_LEVEL } };
+    const skills = {
+      [cls.lockedSkill]: { xp: 0, lvl: MAX_SKILL_LEVEL },
+      inquisition: { xp: 0, lvl: MAX_SKILL_LEVEL },
+    };
     visibleSlots = slots.filter(({ slot }) => slot && checkCompanionEquipRequirement(ITEMS_DEF[slot.id], member, skills).canEquip);
   } else if (kind === 'skill' && SKILLS_DEF.some((skill) => skill.id === id)) {
     const { items } = getBankSkillItems(id);

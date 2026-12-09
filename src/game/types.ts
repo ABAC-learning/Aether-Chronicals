@@ -50,6 +50,7 @@ export interface ItemDef {
   cat: string;
   stack: boolean;
   tradable?: boolean;
+  inquisitionReqLvl?: number;
   inquisitionSetPiece?: boolean;
   inquisitionBonus?: { acc?: number; pwr?: number; arm?: number };
   inquisitionRegen?: boolean;

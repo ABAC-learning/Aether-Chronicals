@@ -90,7 +90,10 @@ Lv.100 boots that restore 1% maximum HP every five game ticks. Unique helmets
 and weapons count toward the Black Titanium set. Prices, crafting costs and
 other passive bonuses are provisional. Permanent shop upgrades add block slots,
 Mark gain and streak rewards; skipping or blocking an active contract breaks
-the streak. Broker Marks, Black Tar, Black Titanium and Inquisition gear are
+the streak. The Inquisition skill guide lists the level for each available item
+and upgrade. Inquisition gear requires that Inquisition level to equip, in
+addition to the existing combat or companion-class requirements. Broker Marks,
+Black Tar, Black Titanium and Inquisition gear are
 untradable. Higher brokers, bosses, expanded bags and teleport upgrades are not
 yet implemented. Inquisition does not yet count
 toward New Game+ mastery requirements while the skill is incomplete.

@@ -279,7 +279,7 @@ for (const [level, material, price] of [
     const base = ITEMS_DEF[source];
     ITEMS_DEF[id] = {
       ...base, name: `Inquisition ${level} ${part === 'weapon' ? 'Sabre' : part === 'chest' ? 'Platebody' : part === 'legs' ? 'Platelegs' : 'Helm'}`,
-      reqLvl: level, color: '#3b3544', trim: '#6d28a3', tradable: false, crafted: false,
+      reqLvl: level, inquisitionReqLvl: level, color: '#3b3544', trim: '#6d28a3', tradable: false, crafted: false,
     };
     ITEMS_DEF[`${id}_trimmed`] = {
       ...ITEMS_DEF[id], name: `Black Titanium ${level} ${part === 'weapon' ? 'Sabre' : part === 'chest' ? 'Platebody' : part === 'legs' ? 'Platelegs' : 'Helm'}`,
@@ -305,6 +305,7 @@ for (const item of INQUISITION_SHOP_UNIQUES) {
     ...base,
     name: item.name,
     reqLvl: item.level,
+    inquisitionReqLvl: item.level,
     color: '#282032',
     trim: '#a855f7',
     tradable: false,

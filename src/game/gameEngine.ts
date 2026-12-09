@@ -4498,7 +4498,7 @@ export function mountGameEngine(): () => void {
       const wantDef = ITEMS_DEF[want];
       const reqCheck = checkEquipRequirement(wantDef, saveData.skills);
       if (!reqCheck.canEquip) {
-        missing.push(`${wantDef?.name || want} (${reqCheck.skillName} ${reqCheck.requiredLevel})`);
+        missing.push(`${wantDef?.name || want} (${reqCheck.reason || `${reqCheck.skillName} ${reqCheck.requiredLevel}`})`);
         continue;
       }
       const invIdx = saveData.inventory.findIndex((s) => s && s.id === want);
@@ -9476,13 +9476,16 @@ export function mountGameEngine(): () => void {
       const def = ITEMS_DEF[tipId];
       if (!def) return;
       const tierTxt = def.uniqueTier ? `Unique Milestone (Tier ${def.tier})` : def.tier ? `Tier ${def.tier}` : def.cat.toUpperCase();
-      const reqCheck = checkEquipRequirement(def, saveData.skills);
+      const reqCheck = checkEquipRequirement({ ...def, inquisitionReqLvl: undefined }, saveData.skills);
       const reqTxt = def.reqLvl && def.reqLvl > 1 && reqCheck.skillName
         ? ` · <span style="color:${reqCheck.canEquip ? '#4ade80' : '#f87171'};">Req ${reqCheck.skillName} Lv.${def.reqLvl}</span>`
         : '';
+      const iqReqTxt = def.inquisitionReqLvl
+        ? ` · <span style="color:${(saveData.skills.inquisition?.lvl || 1) >= def.inquisitionReqLvl ? '#4ade80' : '#f87171'};">Req Inquisition Lv.${def.inquisitionReqLvl}</span>`
+        : '';
       const isCraftedEl = el.dataset.crafted === '1';
       html = `<div class="tt-title">${isCraftedEl ? '✦ ' : ''}${escapeHtml(def.name)}</div>
-        <div class="tt-sub">${tierTxt}${reqTxt} · ${def.value} CC</div>`;
+        <div class="tt-sub">${tierTxt}${reqTxt}${iqReqTxt} · ${def.value} CC</div>`;
       if (isCraftedEl && def.slot) {
         html += `<div style="font-size:10px;color:#fde047;background:rgba(250,204,21,0.12);border:1px solid rgba(250,204,21,0.35);border-radius:4px;padding:3px 6px;margin:4px 0;">✦ Handcrafted: +10% Stats, Damage &amp; Resist (+20% at 10/10 Full Set)</div>`;
       }
